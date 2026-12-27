@@ -399,7 +399,9 @@ export const removeMember = async ({ userId, channelId, actorId }) => {
 
 export const fetchUsersMember = async (userId) => {
   const rows = await all(
-    `SELECT m.id, m.role, m.user_id, m.channel_id, c.name AS channel_name
+    `SELECT m.id, m.role, m.user_id, m.channel_id,
+            c.created_at AS channel_created_at, c.name AS channel_name,
+            c.is_playing, c.position, c.duration, c.start_at, c.track_id, c.playlist_id
      FROM members m JOIN channels c ON c.id = m.channel_id
      WHERE m.user_id = ?`,
     [userId]
@@ -409,7 +411,17 @@ export const fetchUsersMember = async (userId) => {
     role: row.role,
     user_id: row.user_id,
     channel_id: Number(row.channel_id),
-    channels: { id: Number(row.channel_id), name: row.channel_name },
+    channels: {
+      id: Number(row.channel_id),
+      created_at: row.channel_created_at,
+      name: row.channel_name,
+      is_playing: Boolean(row.is_playing),
+      position: row.position ?? 0,
+      duration: row.duration,
+      start_at: row.start_at,
+      track_id: row.track_id ?? null,
+      playlist_id: row.playlist_id ?? null,
+    },
   }));
 };
 

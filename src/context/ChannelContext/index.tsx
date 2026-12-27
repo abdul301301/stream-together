@@ -108,16 +108,22 @@ export const ChannelProvider = ({ children }: any) => {
     });
   };
 
-  const pauseTrack = async () => {
+  const pauseTrack = async (playback: any = {}) => {
     dispatch({
       type: "UPDATE_CHANNEL",
       payload: {
         id: selectedChannel,
         is_playing: false,
+        ...(playback.position !== undefined ? { position: playback.position } : {}),
+        ...(playback.duration !== undefined ? { duration: playback.duration } : {}),
         start_at: new Date().toISOString(),
       },
     });
-    await updateChannelPlayback(selectedChannel, { is_playing: false });
+    await updateChannelPlayback(selectedChannel, {
+      is_playing: false,
+      ...(playback.position !== undefined ? { position: playback.position } : {}),
+      ...(playback.duration !== undefined ? { duration: playback.duration } : {}),
+    });
   };
 
   const updateTrack = async (trackId, metadata = {}) => {

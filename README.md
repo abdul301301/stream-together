@@ -13,14 +13,16 @@
 
 - Written in TypeScript with Next.js App Router (Next.js 16) and React 19
 - Light and dark theme with the animated circle-reveal toggle (View Transitions API), saved in the browser, with no flash on first load
-- Landing page with hero, features, how it works, FAQ, and start buttons
+- Server-rendered landing page with hero, features, how it works, FAQ, creator section, and start buttons
+- SEO: descriptive title and meta description, canonical URL, Open Graph and Twitter cards, JSON-LD structured data, `robots.txt`, and `sitemap.xml`
+- Creator credits and links for Ali Hamza (AliHamza-Coder), founder of Hamvero, with GitHub profile and source repository
 - Search YouTube videos inside the app and press "Load more videos" for more
 - Paste YouTube playlist links to play the first video or add the whole playlist to the queue
 - Support for YouTube, Vimeo, Google Drive video links, and direct video files
 - WhatsApp-style chat: replies, emoji picker, emoji sender, reactions with any emoji, a WhatsApp-style list of who reacted, and delete own message
 - "Paste a link" in chat shows a small video preview before you send it
 - Search recommendations based on your last search, plus a "Find similar videos" button on a selected result
-- Mobile player fills half the screen and has a fullscreen button
+- Player keeps every video inside the container edges on desktop and mobile, and the fullscreen button expands it to the whole screen
 - Light and dark theme toggle in the channel bar, landing page, and sign-up screen
 - Group channels with private invite links and roles (creator, admin, member)
 - 3-dot channel menu and right-click menu for edit, search, delete, and leave options
@@ -28,6 +30,7 @@
 - Mini loaders on buttons while actions are running
 - Shared queue with drag-to-reorder and "Up Next" list
 - Presence indicator (who is watching or listening)
+- Invite links, live sync, queue, and chat state follow the channel in near real time
 - Guest access and optional Google sign-in
 
 ## Tech Stack
@@ -74,7 +77,9 @@
    NEXT_PUBLIC_TURSO_DATABASE_URL = libsql://your-database-org.region.turso.io
    NEXT_PUBLIC_TURSO_AUTH_TOKEN = your-turso-auth-token
    NEXT_PUBLIC_GOOGLE_CLIENT_ID =
+   NEXT_PUBLIC_SITE_URL = http://localhost:3000
    NEXT_PUBLIC_BASE_URL = http://localhost:3000
+   NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION =
    ```
 
 5. Start the app:
@@ -118,8 +123,10 @@ If `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is empty, the Google button shows a small setu
 
 ```text
 app/
-  layout.tsx                 Root layout, metadata, theme bootstrap, and global CSS
-  page.tsx                   Client entry page (loads the app)
+  layout.tsx                 Root layout, SEO metadata, JSON-LD, theme bootstrap, and global CSS
+  page.tsx                   Server entry page that renders the client app
+  robots.ts                  Generates /robots.txt
+  sitemap.ts                 Generates /sitemap.xml
   api/search/route.ts        YouTube video search server route
   api/playlist/route.ts      YouTube playlist server route
   api/auth/google/route.ts   Google sign-in check and user setup
@@ -128,11 +135,11 @@ src/
   context/                   App state providers (auth, channels, chat, tracks)
   db/                        Turso client and database functions
   feature/                   Chat, player, settings, and queue features
-  helpers/                   Link parsing and small helpers
+  helpers/                   Link parsing, site details, FAQ copy, and small helpers
   hooks/                     Custom React hooks
   screens/                   Landing, sign-up, and home screens
   index.css                  Tailwind layers, light/dark theme tokens, toggle and View Transition styles
-public/                      Icons, logo, manifest, and robots.txt
+public/                      Icons, logo, and manifest
 schema.sql                   SQLite schema for Turso
 ```
 
@@ -184,10 +191,20 @@ Open the 3-dot menu in the channel bar (or right-click the channel bar) to find 
 ## Deployment
 
 - The easiest option is [Vercel](https://vercel.com/new): import the repository and add the environment variables from `.env`.
-- Set `NEXT_PUBLIC_BASE_URL` to your public site URL so invite links, metadata, and the player origin are correct.
+- Set `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_BASE_URL` to your public site URL so invite links, canonical URL, sitemap, metadata, and the player origin are correct.
+- Add `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` with the Google Search Console HTML tag code if you verify the site with a meta tag. You can also verify with DNS or a Google-hosted HTML file.
 - Add `NEXT_PUBLIC_GOOGLE_CLIENT_ID` if you want Google sign-in. Add your production URL to Google OAuth origins.
 - For any Node.js host, run `npm run build` and then `npm run start`.
 - The Turso token is used from the browser, so it is visible in the frontend code. For a public app, add a small backend between the browser and Turso later to keep the token private.
+
+## SEO and Google Search Console
+
+- The landing page is server-rendered, so search engines can read the main text, headings, FAQ, and links without running JavaScript.
+- `app/layout.tsx` sets the title, description, keywords, canonical URL, robots directives, Open Graph, Twitter card, author, and Google verification tag.
+- `app/sitemap.ts` serves `/sitemap.xml`, and `app/robots.ts` serves `/robots.txt` with the sitemap link.
+- Structured data describes the website, the free web app, the creator (Ali Hamza, founder of Hamvero), and the FAQ.
+- To submit the site in Google Search Console: verify the domain, open **Sitemaps**, submit `https://your-domain/sitemap.xml`, then use **URL Inspection** to request indexing for `/`.
+- Search Console must confirm indexing and ranking changes. A build or local check cannot guarantee rankings.
 
 ## Checks
 
@@ -202,9 +219,11 @@ npm run build
 
 ## Author
 
-**Ali Hamza (AliHamza-Coder)**
+**Ali Hamza (AliHamza-Coder)** — founder of [Hamvero](https://hamvero.space) and creator of Stream Together.
 
 - GitHub: [github.com/AliHamza-Coder](https://github.com/AliHamza-Coder)
+- Repository: [github.com/AliHamza-Coder/stream-together](https://github.com/AliHamza-Coder/stream-together)
+- Hamvero: [hamvero.space](https://hamvero.space)
 - Email: [mralihamza.bz@gmail.com](mailto:mralihamza.bz@gmail.com)
 
 ## License

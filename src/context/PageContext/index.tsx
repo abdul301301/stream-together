@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState } from "react";
 const PageContext = createContext<any>("loading");
 
 export const PageProvider = ({ children }: any) => {
-  const [page, setPage] = useState("loading");
+  const [page, setPage] = useState("landing");
 
   return (
     <PageContext.Provider value={{ page, setPage }}>

@@ -150,7 +150,7 @@ const Player = () => {
     if (e.data === PLAYING && !is_playing) {
       playTrack({ position: playerTime, duration });
     } else if (pauseStates.includes(e.data) && is_playing) {
-      pauseTrack();
+      pauseTrack({ position: playerTime, duration });
     }
   };
 
@@ -195,8 +195,12 @@ const Player = () => {
   const onVideoPause = () => {
     setPlayerState(2);
     setChannelPresenceState(false);
+    const video = videoRef.current;
     if (is_playing) {
-      pauseTrack();
+      pauseTrack({
+        position: video?.currentTime ?? position,
+        duration: video?.duration ?? undefined,
+      });
     }
   };
 
@@ -275,7 +279,7 @@ const Player = () => {
       if (data.event === "pause") {
         s.setPlayerState(2);
         s.setChannelPresenceState(false);
-        if (s.is_playing) s.pauseTrack();
+        if (s.is_playing) s.pauseTrack({ position: vimeoTime.current || 0 });
         return;
       }
 
@@ -308,46 +312,53 @@ const Player = () => {
       postVimeo(is_playing ? "play" : "pause");
       return;
     }
-    if (isYouTube || isDrive) return;
-    const video = videoRef.current;
-    if (!video) return;
-    if (!is_playing) {
-      video.pause();
-    } else {
-      video.play().catch(() => {});
+    if (isDrive) return;
+    const currentPlayer = player.current;
+    if (!currentPlayer) return;
+    try {
+      if (!is_playing) {
+        currentPlayer.pauseVideo?.();
+      } else {
+        currentPlayer.playVideo?.();
+      }
+    } catch (error) {
+      // Player can still be loading; onReady handles the next sync.
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [is_playing, isYouTube, isVimeo, isDrive, trackId]);
+  }, [is_playing, isVimeo, isDrive, trackId]);
 
   useEffect(() => {
+    const syncedPosition =
+      (position || 0) + (is_playing ? getCurrentTime() : 0);
     if (isVimeo) {
-      postVimeo("setCurrentTime", position);
-      vimeoTime.current = position || 0;
+      postVimeo("setCurrentTime", syncedPosition);
+      vimeoTime.current = syncedPosition;
       return;
     }
     if (!player.current || isDrive) return;
     try {
       if (isYouTube) {
         if (!player.current?.h || !player.current?.g) return;
-        player.current?.seekTo?.(position);
+        player.current?.seekTo?.(syncedPosition);
       } else if (videoRef.current) {
-        videoRef.current.currentTime = position || 0;
+        videoRef.current.currentTime = syncedPosition;
       }
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error(error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [position, isDrive]);
+  }, [position, is_playing, start_at, isDrive, trackId]);
 
   return (
     <div
       ref={wrapperRef}
-      className="stream-player relative w-full overflow-hidden bg-black h-[48vh] min-h-[240px] max-h-[480px] sm:h-[220px] sm:min-h-[220px] sm:max-h-none"
+      className="stream-player relative w-full aspect-video overflow-hidden bg-black"
     >
       {trackId && isYouTube && (
         <YouTube
           videoId={trackId}
+          className="w-full h-full"
           iframeClassName={`w-full h-full ${
             canControl ? "" : "pointer-events-none"
           }`}

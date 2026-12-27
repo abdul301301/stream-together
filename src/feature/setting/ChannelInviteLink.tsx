@@ -10,8 +10,14 @@ export default function ChannelInviteLink({ className }: any) {
   const { channels, selectedChannel } = useChannel();
   const channel = channels[selectedChannel];
   const inviteUrl = channel?.channel_invites?.[0]?.url;
-  const createInviteUrl = (url) =>
-    `${process.env.NEXT_PUBLIC_BASE_URL || ""}?invite=${url}`;
+  const createInviteUrl = (url) => {
+    const base = (
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      process.env.NEXT_PUBLIC_BASE_URL ||
+      (typeof window !== "undefined" ? window.location.origin : "")
+    ).replace(/\/+$/, "");
+    return `${base}/?invite=${url}`;
+  };
 
   const handleCopy = async () => {
     if (!inviteUrl) return;

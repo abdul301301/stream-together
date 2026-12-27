@@ -4,6 +4,7 @@ import useError from "hooks/useError";
 import Button from "components/Button";
 import GoogleSignInButton from "components/GoogleSignInButton";
 import ThemeToggle from "components/ThemeToggle";
+import { AUTHOR, FAQS } from "helpers/site";
 import {
   BiCheck,
   BiLink,
@@ -29,7 +30,7 @@ const FEATURES = [
   {
     icon: <BiSearch />,
     title: "YouTube Video Search",
-    text: "Search YouTube inside the app and pick a video with the familiar results list. Press Load more to see more videos.",
+    text: "Search YouTube inside the app and pick a video from the results list. Press Load more to see more videos.",
   },
   {
     icon: <BiSolidMusic />,
@@ -49,7 +50,7 @@ const FEATURES = [
   {
     icon: <BiLink />,
     title: "Private Invite Links",
-    text: "Create a private channel and share one invite link. Friends join straight from the link.",
+    text: "Create a private channel and share one invite link. Friends join straight from the link on any browser.",
   },
   {
     icon: <BiSolidCog />,
@@ -57,44 +58,9 @@ const FEATURES = [
     text: "Creators and admins can edit or delete the channel, invite people, and manage members. The creator can promote or demote admins.",
   },
   {
-    icon: <BiSmile />,
-    title: "Reactions and Replies",
-    text: "React with any emoji, tap a reaction to see which members reacted, reply to messages, and remove your own messages.",
-  },
-];
-
-const FAQS = [
-  {
-    q: "Is Stream Together free?",
-    a: "Yes. You can start a channel and join your friends without paying. There is no download or install step.",
-  },
-  {
-    q: "Do I need an account?",
-    a: "You can start right away as a guest. If you sign in with Google, your name, avatar, and account state stay the same when you come back on that browser.",
-  },
-  {
-    q: "Where is my data stored?",
-    a: "Channels, messages, and queue data are stored in a Turso database. Google sign-in only confirms who you are. Your data is not stored inside your Gmail account.",
-  },
-  {
-    q: "How does synchronized playback work?",
-    a: "The channel stores the current video, play state, and start time. Every open room follows that state, so everyone watches or listens together.",
-  },
-  {
-    q: "What video links can I use?",
-    a: "You can search YouTube, paste a YouTube video or playlist link, a Vimeo link, a public Google Drive video link, or a direct video link such as MP4, WebM, or OGG.",
-  },
-  {
-    q: "Why does a YouTube video ask me to sign in?",
-    a: "Some YouTube videos block embedding or need a sign-in because of age, region, or owner settings. YouTube enforces this inside its player. Try another video, use a playlist, or use a direct video link.",
-  },
-  {
-    q: "Can I use it on my phone?",
-    a: "Yes. The layout works on mobile browsers and desktop browsers. No app store download is needed.",
-  },
-  {
-    q: "How do I become an admin?",
-    a: "The channel creator can promote any member to admin from the channel settings. Admins can edit or delete the channel and manage members. Members can leave the channel but cannot delete or edit it.",
+    icon: <BiVideo />,
+    title: "Fullscreen Player on Any Screen",
+    text: "The player fits the video to the room edges, and the fullscreen button expands it to the whole screen on desktop and phone.",
   },
 ];
 
@@ -102,6 +68,7 @@ const Landing = () => {
   const { error, dismissError, logInAnonymous, isLoading } = useAuth();
   const errorComponent = useError(error, dismissError);
   const starting = isLoading === "anon";
+  const year = new Date().getFullYear();
 
   const start = () => {
     if (starting) return;
@@ -109,31 +76,39 @@ const Landing = () => {
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-primary text-secondary">
+    <div id="top" className="h-full overflow-y-auto bg-primary text-secondary">
       {errorComponent}
 
       <header className="sticky top-0 z-30 border-b border-neutral-800 bg-primary/90 backdrop-blur">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center gap-3">
-          <img
-            src={logo}
-            alt="Stream Together logo"
-            className="w-9 h-9 rounded-xl theme-logo"
-          />
-          <span className="font-bold text-lg tracking-tight">
-            Stream Together
-          </span>
-          <nav className="hidden md:flex items-center gap-6 ml-8 text-sm text-neutral-300">
-            <a href="#features" className="hover:text-white">
-              Features
-            </a>
-            <a href="#how-it-works" className="hover:text-white">
-              How it works
-            </a>
-            <a href="#faq" className="hover:text-white">
-              FAQ
+        <div className="relative mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
+          <a href="#top" className="flex items-center gap-2.5" aria-label="Stream Together home">
+            <img
+              src={logo}
+              alt="Stream Together logo"
+              width={36}
+              height={36}
+              className="w-9 h-9 rounded-xl theme-logo"
+            />
+            <span className="font-bold text-lg tracking-tight">Stream Together</span>
+          </a>
+          <nav
+            aria-label="Main navigation"
+            className="hidden md:flex items-center gap-7 absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-sm font-medium text-neutral-300"
+          >
+            <a href="#features" className="hover:text-cta">Features</a>
+            <a href="#how-it-works" className="hover:text-cta">How it works</a>
+            <a href="#faq" className="hover:text-cta">FAQ</a>
+            <a
+              href={AUTHOR.repo}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 hover:text-cta"
+            >
+              <BiLogoGithub className="text-base" />
+              GitHub
             </a>
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <ThemeToggle />
             <Button
               type="cta"
@@ -148,22 +123,19 @@ const Landing = () => {
       </header>
 
       <main>
-        <section className="max-w-6xl mx-auto px-5 pt-12 pb-14 md:pt-20 md:pb-20 grid lg:grid-cols-2 gap-10 items-center">
+        <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 pt-12 pb-14 md:pt-20 md:pb-20 lg:grid-cols-[1.05fr_0.95fr]">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-cta/40 bg-cta/10 text-cta text-xs font-semibold px-3 py-1 mb-5">
-              <span className="w-2 h-2 rounded-full bg-cta animate-pulse" />
-              Free group streaming and chat
-            </span>
-            <h1 className="text-4xl md:text-5xl xl:text-6xl font-extrabold leading-tight tracking-tight">
-              Watch Videos and Listen to Music{" "}
-              <span className="text-cta">Together</span>
+            <h1 className="text-4xl md:text-5xl xl:text-6xl font-extrabold leading-[1.08] tracking-tight">
+              Free Group Streaming and Chat{" "}
+              <span className="block text-cta">Listen and Watch Together With Friends</span>
             </h1>
             <p className="text-neutral-300 mt-5 text-base md:text-lg leading-relaxed max-w-xl">
-              Create a private channel, invite your friends, and stream YouTube
-              videos, playlists, Google Drive videos, or direct video links in
-              sync. Chat like WhatsApp while you watch and listen.
+              Stream Together is a free group watch party site. Create a private
+              room, invite your friends, and listen to music or stream YouTube
+              videos, playlists, Google Drive videos, and direct video links in
+              sync. Chat in real time while everyone watches the same moment.
             </p>
-            <div className="flex flex-col sm:flex-row gap-3 mt-7">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 mt-7">
               <Button
                 type="cta"
                 loading={starting}
@@ -173,24 +145,21 @@ const Landing = () => {
                 <BiPlay className="text-2xl" />
                 Start Watching Free
               </Button>
-              <GoogleSignInButton className="sm:items-start" />
+              <GoogleSignInButton className="items-center sm:items-start" />
             </div>
             <p className="text-xs text-neutral-400 mt-4">
               No download. No credit card. Works on phone and desktop.
             </p>
-            <div className="flex flex-wrap gap-2 mt-6 text-xs text-neutral-300">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 mt-6 text-xs text-neutral-300">
               {["YouTube Search", "Playlists", "Drive + Direct Links", "Roles"].map(
                 (item) => (
-                  <span
-                    key={item}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-neutral-800 border border-neutral-700 px-3 py-1"
-                  >
+                  <li key={item} className="inline-flex items-center gap-1.5">
                     <BiCheck className="text-cta" />
                     {item}
-                  </span>
+                  </li>
                 )
               )}
-            </div>
+            </ul>
           </div>
 
           <div className="relative">
@@ -262,11 +231,11 @@ const Landing = () => {
         </section>
 
         <section className="border-y border-neutral-800 bg-neutral-900/40">
-          <div className="max-w-6xl mx-auto px-5 py-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="mx-auto grid max-w-6xl gap-4 px-5 py-10 sm:grid-cols-2 lg:grid-cols-4">
             {[
               ["Search + Load more", "Find videos without leaving the chat"],
               ["Playlists in one click", "Play the first video or queue all"],
-              ["Drive & direct video", "Watch movies from more sources"],
+              ["Drive & direct video", "Watch videos from more sources"],
               ["Admin roles", "Promote admins and protect the room"],
             ].map(([title, text]) => (
               <div
@@ -282,7 +251,7 @@ const Landing = () => {
           </div>
         </section>
 
-        <section className="max-w-6xl mx-auto px-5 py-16" id="what">
+        <section className="mx-auto max-w-6xl px-5 py-16 md:py-20" id="what">
           <p className="text-cta font-semibold text-sm uppercase tracking-wider">
             What is Stream Together
           </p>
@@ -290,10 +259,10 @@ const Landing = () => {
             One room for your group chat, your watchlist, and your music
           </h2>
           <p className="text-neutral-300 mt-4 max-w-3xl leading-relaxed">
-            Stream Together is a real-time group streaming room. Create a
-            private channel, share the invite link, search YouTube or paste a
-            playlist or video link, and let everyone watch in sync while they
-            talk in a chat that feels like WhatsApp.
+            Stream Together is a real-time group streaming and chat room. Create
+            a private channel, share the invite link, search YouTube or paste a
+            playlist or video link, and let everyone watch or listen in sync
+            while they talk in a chat that feels like WhatsApp.
           </p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
             {[
@@ -338,7 +307,7 @@ const Landing = () => {
           className="border-y border-neutral-800 bg-neutral-900/40"
           id="how-it-works"
         >
-          <div className="max-w-6xl mx-auto px-5 py-16">
+          <div className="mx-auto max-w-6xl px-5 py-16 md:py-20">
             <p className="text-cta font-semibold text-sm uppercase tracking-wider">
               How It Works
             </p>
@@ -384,7 +353,7 @@ const Landing = () => {
           </div>
         </section>
 
-        <section className="max-w-6xl mx-auto px-5 py-16">
+        <section className="mx-auto max-w-6xl px-5 py-16 md:py-20">
           <p className="text-cta font-semibold text-sm uppercase tracking-wider">
             Why Stream Together
           </p>
@@ -399,7 +368,7 @@ const Landing = () => {
               ],
               [
                 "Talk About Every Scene or Song",
-                "Reply to a message, send reactions, or share a file without leaving the conversation.",
+                "Reply to a message, send reactions, or share the next video without leaving the conversation.",
               ],
               [
                 "Pick Together",
@@ -414,7 +383,7 @@ const Landing = () => {
                 key={title}
                 className="flex gap-3 rounded-xl border border-neutral-800 bg-neutral-900 p-5"
               >
-                <span className="mt-1 text-cta text-xl">
+                <span className="mt-1 text-cta text-xl shrink-0">
                   <BiCheck />
                 </span>
                 <div>
@@ -432,7 +401,7 @@ const Landing = () => {
           className="border-y border-neutral-800 bg-neutral-900/40"
           id="features"
         >
-          <div className="max-w-6xl mx-auto px-5 py-16">
+          <div className="mx-auto max-w-6xl px-5 py-16 md:py-20">
             <p className="text-cta font-semibold text-sm uppercase tracking-wider">
               Features
             </p>
@@ -458,34 +427,94 @@ const Landing = () => {
           </div>
         </section>
 
-        <section className="max-w-3xl mx-auto px-5 py-16" id="faq">
-          <p className="text-cta font-semibold text-sm uppercase tracking-wider">
-            FAQ
-          </p>
-          <h2 className="text-3xl md:text-4xl font-bold mt-2">
-            Questions? Answers.
-          </h2>
-          <div className="mt-8 space-y-3">
-            {FAQS.map((item) => (
-              <details
-                key={item.q}
-                className="group rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-3 open:border-neutral-700"
-              >
-                <summary className="cursor-pointer list-none flex items-center justify-between gap-3 font-semibold text-sm md:text-base">
-                  {item.q}
-                  <span className="text-cta text-xl leading-none group-open:rotate-45 transition-transform">
-                    +
-                  </span>
-                </summary>
-                <p className="text-sm text-neutral-400 mt-3 leading-relaxed">
-                  {item.a}
-                </p>
-              </details>
-            ))}
+        <section className="mx-auto max-w-6xl px-5 py-16 md:py-20" id="faq">
+          <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-12">
+            <div>
+              <p className="text-cta font-semibold text-sm uppercase tracking-wider">
+                FAQ
+              </p>
+              <h2 className="text-3xl md:text-4xl font-bold mt-2">
+                Questions? Answers.
+              </h2>
+              <p className="text-neutral-400 mt-4 text-sm leading-relaxed">
+                Everything you need to know about free group streaming, private
+                rooms, and watching together with friends.
+              </p>
+            </div>
+            <div className="space-y-3">
+              {FAQS.map((item) => (
+                <details
+                  key={item.q}
+                  className="group rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-3 open:border-neutral-700"
+                >
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-3 font-semibold text-sm md:text-base">
+                    {item.q}
+                    <span className="text-cta text-xl leading-none group-open:rotate-45 transition-transform shrink-0">
+                      +
+                    </span>
+                  </summary>
+                  <p className="text-sm text-neutral-400 mt-3 leading-relaxed">
+                    {item.a}
+                  </p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
 
-        <section className="max-w-6xl mx-auto px-5 pb-16">
+        <section className="mx-auto max-w-6xl px-5 pb-16">
+          <div className="rounded-2xl border border-neutral-800 bg-neutral-900 p-6 md:p-8 grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
+            <div>
+              <p className="text-cta font-semibold text-xs uppercase tracking-wider">
+                Made and developed by
+              </p>
+              <h2 className="text-2xl md:text-3xl font-bold mt-2">
+                Ali Hamza
+              </h2>
+              <p className="text-neutral-300 mt-2 text-sm md:text-base leading-relaxed max-w-2xl">
+                Founder of{" "}
+                <a
+                  href={AUTHOR.companyUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-cta hover:underline"
+                >
+                  Hamvero
+                </a>{" "}
+                and creator of Stream Together. The source code is open on
+                GitHub.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 md:justify-end">
+              <a
+                href={AUTHOR.github}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-semibold hover:border-cta hover:text-cta"
+              >
+                GitHub Profile
+              </a>
+              <a
+                href={AUTHOR.repo}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-semibold hover:border-cta hover:text-cta"
+              >
+                Source Code
+              </a>
+              <a
+                href={AUTHOR.companyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-semibold hover:border-cta hover:text-cta"
+              >
+                Hamvero
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-5 pb-16">
           <div className="rounded-2xl border border-cta/30 bg-gradient-to-br from-cta/15 via-neutral-900 to-neutral-900 p-8 md:p-12 text-center">
             <h2 className="text-3xl md:text-4xl font-bold">
               Stop watching alone.
@@ -494,7 +523,7 @@ const Landing = () => {
               Create a private channel, invite your friends, and turn your next
               video or playlist into a shared night in.
             </p>
-            <div className="flex flex-col sm:flex-row gap-3 justify-center mt-7">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-center mt-7">
               <Button
                 type="cta"
                 loading={starting}
@@ -504,7 +533,7 @@ const Landing = () => {
                 <BiPlay className="text-2xl" />
                 Start Streaming Free
               </Button>
-              <GoogleSignInButton className="sm:items-start" />
+              <GoogleSignInButton className="items-center sm:items-start" />
             </div>
             <p className="text-xs text-neutral-400 mt-4">
               No account needed. Sign in with Google if you want to keep the
@@ -515,33 +544,63 @@ const Landing = () => {
       </main>
 
       <footer className="border-t border-neutral-800">
-        <div className="max-w-6xl mx-auto px-5 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-neutral-400">
-          <div className="flex items-center gap-2">
-            <img src={logo} alt="" className="w-7 h-7 rounded-lg theme-logo" />
-            <span>Stream Together</span>
+        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 md:grid-cols-[1.2fr_0.8fr_0.8fr]">
+          <div>
+            <div className="flex items-center gap-2">
+              <img
+                src={logo}
+                alt="Stream Together logo"
+                width={28}
+                height={28}
+                className="w-7 h-7 rounded-lg theme-logo"
+              />
+              <span className="font-semibold">Stream Together</span>
+            </div>
+            <p className="text-sm text-neutral-400 mt-3 leading-relaxed max-w-sm">
+              Free group streaming and chat. Listen to music and watch videos
+              together with your friends in sync.
+            </p>
           </div>
-          <p className="text-xs text-center">
-            Watch videos, playlists, and music together with friends.
-          </p>
-          <div className="flex items-center gap-4">
-            <a
-              target="_blank"
-              href="https://github.com/AliHamza-Coder"
-              rel="noreferrer"
-              className="text-2xl hover:text-white"
-              title="GitHub: AliHamza-Coder"
-              aria-label="GitHub"
-            >
-              <BiLogoGithub />
-            </a>
-            <a
-              href="mailto:mralihamza.bz@gmail.com"
-              className="text-2xl hover:text-white"
-              title="Email: mralihamza.bz@gmail.com"
-              aria-label="Email"
-            >
-              <BiSolidEnvelope />
-            </a>
+          <div>
+            <p className="text-sm font-semibold">Explore</p>
+            <ul className="mt-3 space-y-2 text-sm text-neutral-400">
+              <li><a href="#features" className="hover:text-cta">Features</a></li>
+              <li><a href="#how-it-works" className="hover:text-cta">How it works</a></li>
+              <li><a href="#faq" className="hover:text-cta">FAQ</a></li>
+            </ul>
+          </div>
+          <div>
+            <p className="text-sm font-semibold">Connect</p>
+            <ul className="mt-3 space-y-2 text-sm text-neutral-400">
+              <li>
+                <a href={AUTHOR.github} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:text-cta">
+                  <BiLogoGithub /> GitHub Profile
+                </a>
+              </li>
+              <li>
+                <a href={AUTHOR.repo} target="_blank" rel="noreferrer" className="hover:text-cta">
+                  Stream Together Repo
+                </a>
+              </li>
+              <li>
+                <a href={AUTHOR.companyUrl} target="_blank" rel="noreferrer" className="hover:text-cta">
+                  Hamvero
+                </a>
+              </li>
+              <li>
+                <a href={`mailto:${AUTHOR.email}`} className="inline-flex items-center gap-1.5 hover:text-cta">
+                  <BiSolidEnvelope /> Email
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div className="border-t border-neutral-800">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-xs text-neutral-400 sm:flex-row sm:items-center sm:justify-between">
+            <p>
+              © {year} Stream Together. Made and developed by Ali Hamza, founder of Hamvero.
+            </p>
+            <p>Free group streaming and chat for friends.</p>
           </div>
         </div>
       </footer>

@@ -6,10 +6,10 @@ import usePage from "context/PageContext";
 import useModal from "context/ModalContext";
 import Spinner from "./Spinner";
 import useError from "hooks/useError";
+import Landing from "screens/Landing";
 
 const Home = lazy(() => import("screens/Home"));
 const SignUp = lazy(() => import("screens/SignUp"));
-const Landing = lazy(() => import("screens/Landing"));
 
 const Router = () => {
   const { modal } = useModal();
@@ -35,19 +35,13 @@ const Router = () => {
 
   const renderApp = () => {
     switch (page) {
-      case "landing":
-        return <Landing />;
       case "home":
         return <Home />;
       case "signup":
         return <SignUp />;
+      case "landing":
       default:
-        return (
-          <div className="flex items-center justify-center h-full">
-            <Spinner className="w-14 h-14" />
-            {errorComponent}
-          </div>
-        );
+        return <Landing />;
     }
   };
 
@@ -63,6 +57,7 @@ const Router = () => {
       >
         {renderApp()}
       </Suspense>
+      {errorComponent}
     </div>
   );
 };
