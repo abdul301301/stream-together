@@ -1,0 +1,105 @@
+import useChannel from "context/ChannelContext";
+import useTrack from "context/TrackContext";
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import QueueListItem from "./QueueListItem";
+import { useEffect, useState } from "react";
+import { moveTrack, updateTrackMetadata } from "db/api";
+
+export default function QueueList() {
+  const { tracks } = useTrack();
+  const { selectedChannel, channels, player } = useChannel();
+  const [activeId, setActiveId] = useState("");
+  const channel = channels[selectedChannel];
+  const channelTracks = Object.values(tracks[selectedChannel] || {});
+  const playingTrack = tracks[selectedChannel]?.[channel.track_id];
+
+  useEffect(() => {
+    if (!playingTrack || playingTrack.metadata?.title) return;
+    const data = player.current?.getVideoData?.();
+    if (data?.title) {
+      updateTrackMetadata(playingTrack.id, {
+        ...playingTrack.metadata,
+        title: data.title,
+      }).catch(() => {});
+    }
+  }, [playingTrack, player]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 5,
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        distance: 5,
+        delay: 250,
+        tolerance: 5,
+      },
+    })
+  );
+
+  const handleDragStart = (e) => {
+    setActiveId(e.active.id);
+  };
+
+  const handleDragEnd = async (e) => {
+    setActiveId("");
+
+    if (e.over?.id) {
+      const { position } = tracks[selectedChannel][e.over.id];
+      await moveTrack({ trackId: e.active.id, newPosition: position });
+    }
+  };
+
+  const currentPosition =
+    tracks[selectedChannel]?.[channel.track_id]?.position ?? 0;
+
+  const upcoming = channelTracks
+    .sort((a, b) => a.position - b.position)
+    .filter((track) => track.position >= currentPosition);
+
+  return (
+    <>
+      <h2 className="text-2xl font-semibold p-5">Up Next</h2>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext
+          strategy={verticalListSortingStrategy}
+          items={upcoming.map((track) => track.id)}
+        >
+          <ul className="overflow-y-auto select-none">
+            {upcoming.map((track) => (
+              <QueueListItem key={track.id} track={track} channel={channel} />
+            ))}
+          </ul>
+        </SortableContext>
+        <DragOverlay dropAnimation={null}>
+          {activeId && (
+            <QueueListItem
+              track={tracks[selectedChannel][activeId]}
+              channel={channel}
+              isOverlay
+            />
+          )}
+        </DragOverlay>
+      </DndContext>
+    </>
+  );
+}
