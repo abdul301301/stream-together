@@ -1,18 +1,5 @@
 import { FILE_SIZE_LIMIT, FILE_TYPE_ALLOWED } from "./constants";
 
-export const randomHash = (length) => {
-  const characters =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  const charactersLength = characters.length;
-  let result = "";
-  const randomValues = new Uint32Array(length);
-  window.crypto.getRandomValues(randomValues);
-  randomValues.forEach((value) => {
-    result += characters.charAt(value % charactersLength);
-  });
-  return result;
-};
-
 export const filterImageFiles = (file) =>
   file.size <= FILE_SIZE_LIMIT && FILE_TYPE_ALLOWED.includes(file.type);
 
@@ -30,7 +17,7 @@ export const fileToDataUrl = (file) =>
     reader.readAsDataURL(file);
   });
 
-export const parseYouTubeId = (input) => {
+const parseYouTubeId = (input) => {
   if (!input) return null;
   const regex =
     /(?:youtube(?:-nocookie)?\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=|shorts\/|live\/)|youtu\.be\/)([^"&?/\s]{11})/i;
@@ -68,7 +55,7 @@ export const getStreamThumbnail = (trackId, metadata) => {
   return null;
 };
 
-export const isVideoFileUrl = (url) =>
+const isVideoFileUrl = (url) =>
   /\.(mp4|webm|ogg|ogv|mov|m4v)(\?.*)?$/i.test(url.pathname);
 
 /**

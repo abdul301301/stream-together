@@ -71,17 +71,6 @@ const mapChannel = (row) =>
       }
     : null;
 
-const mapMember = (row) =>
-  row
-    ? {
-        id: Number(row.id),
-        created_at: row.created_at,
-        user_id: row.user_id,
-        channel_id: Number(row.channel_id),
-        role: row.role,
-      }
-    : null;
-
 /* ------------------------------ USERS / AUTH ------------------------------ */
 
 export const createUser = async ({ id, name, avatar }) => {
@@ -109,14 +98,6 @@ export const createUser = async ({ id, name, avatar }) => {
 export const fetchUser = async (userId) => {
   const row = await get("SELECT * FROM users WHERE id = ?", [userId]);
   return mapUser(row);
-};
-
-export const searchUser = async (searchString) => {
-  const rows = await all(
-    "SELECT * FROM users WHERE username LIKE ? LIMIT 20",
-    [`%${searchString}%`]
-  );
-  return rows.map(mapUser);
 };
 
 /* -------------------------------- CHANNELS -------------------------------- */

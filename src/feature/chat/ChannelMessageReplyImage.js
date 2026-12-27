@@ -6,7 +6,11 @@ export default function ChannelMessageReplyImage({ image }) {
   const { data } = useFetchImage(image.url);
   if (!data)
     return (
-      <img src={ImagePlaceholder} className="w-full h-full object-cover" />
+      <img
+        src={ImagePlaceholder}
+        alt="Attachment placeholder"
+        className="w-full h-full object-cover"
+      />
     );
   return <ImageBlob blob={data} />;
 }

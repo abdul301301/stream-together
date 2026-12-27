@@ -1,7 +1,7 @@
 import React, { createContext, useReducer, useContext, useState } from "react";
 import useAuth from "context/AuthContext";
 import userReducer from "./userReducer";
-import { createUser as dbCreateUser, fetchUser as dbFetchUser, searchUser as dbSearchUser } from "db/api";
+import { createUser as dbCreateUser, fetchUser as dbFetchUser } from "db/api";
 
 const initValue = {};
 const UserContext = createContext(initValue);
@@ -50,14 +50,6 @@ export const UserProvider = ({ children }) => {
     dispatch({ type: "FETCH_USERS", payload });
   };
 
-  const searchUser = async (searchString) => {
-    try {
-      await dbSearchUser(searchString);
-    } catch (err) {
-      setError(err.message || "Search failed");
-    }
-  };
-
   // STORE
   const value = {
     users: state,
@@ -67,7 +59,6 @@ export const UserProvider = ({ children }) => {
     createUser,
     fetchUser,
     setUsers,
-    searchUser,
   };
   return <UserContext.Provider {...{ value }}>{children}</UserContext.Provider>;
 };

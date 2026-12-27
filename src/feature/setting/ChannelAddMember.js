@@ -4,14 +4,11 @@ import Button from "components/Button";
 import Input from "components/Input";
 import useMember from "context/MemberContext";
 import { overrideTailwindClasses } from "tailwind-override";
-import { useDebouncedCallback } from "use-debounce";
-import useUser from "context/UserContext";
 
 const ChannelAddMember = ({ className = "" }) => {
   const [username, setUsername] = useState("");
   const { status } = useChannel();
   const { addMember } = useMember();
-  const { searchUser } = useUser();
 
   const onSubmitForm = async (event) => {
     event.preventDefault();
@@ -19,14 +16,9 @@ const ChannelAddMember = ({ className = "" }) => {
     setUsername("");
   };
 
-  const handleSearchUser = useDebouncedCallback((val) => {
-    searchUser(val);
-  }, 300);
-
   const handleOnChange = (val) => {
     const newVal = val.toLowerCase().replace(" ", "");
     setUsername(newVal);
-    // handleSearchUser(newVal);
   };
 
   return (
