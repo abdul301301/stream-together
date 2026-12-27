@@ -13,6 +13,8 @@
 
 - Group channels with invite links and roles (creator, admin, member)
 - WhatsApp-style chat bubbles, replies, and delete message for everyone
+- Emoji reactions on messages (tap to react, synced for the whole group)
+- Emoji picker in the message bar to send emojis
 - Image attachments in chat with drag, paste, and file picker
 - Synced playback of YouTube, Vimeo, and direct video links
 - Queue with drag-to-reorder and "Up Next" list
@@ -93,6 +95,7 @@ Main tables:
 - `channels` – channel name and current playback state
 - `members` – user membership and role in a channel
 - `messages` – text, track, and image messages (with delete flag)
+- `message_reactions` – emoji reaction per user per message
 - `attachments` – images attached to messages
 - `channel_invites` – invite links
 - `playlists` and `tracks` – queue and track metadata

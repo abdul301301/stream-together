@@ -248,6 +248,10 @@ export const updateChannelPlayback = async (channelId, fields) => {
 
 export const deleteChannel = async (channelId) => {
   await run(
+    "DELETE FROM message_reactions WHERE message_id IN (SELECT id FROM messages WHERE channel_id = ?)",
+    [channelId]
+  );
+  await run(
     "DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE channel_id = ?)",
     [channelId]
   );
@@ -471,6 +475,15 @@ const mapMessage = async (row) => {
           [row.id]
         )
       ).map(mapAttachment);
+  const reactions = isDeleted
+    ? []
+    : (await all(
+        "SELECT emoji, user_id FROM message_reactions WHERE message_id = ? ORDER BY id ASC",
+        [row.id]
+      )).map((reaction) => ({
+        emoji: reaction.emoji,
+        user_id: reaction.user_id,
+      }));
 
   let repliedMessage = null;
   if (row.reply_id) {
@@ -517,6 +530,7 @@ const mapMessage = async (row) => {
     is_deleted: isDeleted,
     users: mapUser(userRow),
     attachments,
+    reactions,
     replied_message: repliedMessage,
   };
 };
@@ -552,7 +566,61 @@ export const deleteMessage = async ({ messageId, userId }) => {
     [messageId]
   );
   await run("DELETE FROM attachments WHERE message_id = ?", [messageId]);
+  await run("DELETE FROM message_reactions WHERE message_id = ?", [messageId]);
   return fetchMessageById(messageId);
+};
+
+export const toggleReaction = async ({ messageId, userId, emoji }) => {
+  const message = await get(
+    "SELECT id, is_deleted FROM messages WHERE id = ?",
+    [messageId]
+  );
+  if (!message) throw new Error("Message not found");
+  if (toBool(message.is_deleted)) throw new Error("Message was deleted");
+
+  const existing = await get(
+    "SELECT id, emoji FROM message_reactions WHERE message_id = ? AND user_id = ?",
+    [messageId, userId]
+  );
+  if (existing && existing.emoji === emoji) {
+    await run("DELETE FROM message_reactions WHERE id = ?", [existing.id]);
+  } else if (existing) {
+    await run("UPDATE message_reactions SET emoji = ? WHERE id = ?", [
+      emoji,
+      existing.id,
+    ]);
+  } else {
+    await run(
+      "INSERT INTO message_reactions (created_at, message_id, user_id, emoji) VALUES (?, ?, ?, ?)",
+      [now(), messageId, userId, emoji]
+    );
+  }
+  const rows = await all(
+    "SELECT emoji, user_id FROM message_reactions WHERE message_id = ? ORDER BY id ASC",
+    [messageId]
+  );
+  return rows.map((reaction) => ({
+    emoji: reaction.emoji,
+    user_id: reaction.user_id,
+  }));
+};
+
+export const fetchChannelReactions = async (channelId) => {
+  const rows = await all(
+    `SELECT r.message_id, r.emoji, r.user_id
+     FROM message_reactions r
+     JOIN messages m ON m.id = r.message_id
+     WHERE m.channel_id = ? AND m.is_deleted = 0
+     ORDER BY r.id ASC`,
+    [channelId]
+  );
+  const map = {};
+  rows.forEach((row) => {
+    const id = Number(row.message_id);
+    if (!map[id]) map[id] = [];
+    map[id].push({ emoji: row.emoji, user_id: row.user_id });
+  });
+  return map;
 };
 
 export const fetchDeletedMessageIds = async (channelId) => {

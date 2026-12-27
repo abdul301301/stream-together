@@ -12,9 +12,11 @@ import {
   fetchMessageById,
   fetchRecentMessages,
   fetchDeletedMessageIds,
+  fetchChannelReactions,
   insertMessage,
   insertAttachment,
   deleteMessage as dbDeleteMessage,
+  toggleReaction as dbToggleReaction,
   subscribeChannelState,
   fetchTrackById,
 } from "db/api";
@@ -90,6 +92,13 @@ export const MessageProvider = ({ children }) => {
           }
         }
 
+        const reactions = await fetchChannelReactions(channelId);
+        if (isCancelled()) return;
+        dispatch({
+          type: "SET_CHANNEL_REACTIONS",
+          payload: { channelId, reactions },
+        });
+
         const channel = await subscribeChannelState(channelId);
         if (channel && !isCancelled()) {
           const serialized = JSON.stringify(channel);
@@ -121,6 +130,24 @@ export const MessageProvider = ({ children }) => {
       cancelled = true;
       clearInterval(intervalId);
     };
+  };
+
+  const toggleReaction = async (messageId, emoji) => {
+    if (!selectedChannel || !messageId) return;
+    try {
+      const reactions = await dbToggleReaction({
+        messageId,
+        userId,
+        emoji,
+      });
+      dispatch({
+        type: "UPDATE_MESSAGE_REACTIONS",
+        payload: { channelId: selectedChannel, messageId, reactions },
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to react to message", error);
+    }
   };
 
   const deleteMessage = async (messageId) => {
@@ -209,6 +236,7 @@ export const MessageProvider = ({ children }) => {
     setTrack,
     sendMessage,
     deleteMessage,
+    toggleReaction,
     fetchMessages,
     subscribeMessagesChannel,
     conversionContainerElement,

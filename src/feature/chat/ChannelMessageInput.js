@@ -5,12 +5,14 @@ import { filterImageFiles, isMobileDevice } from "helpers";
 import ChannelMessageInputReply from "./ChannelMessageInputReply";
 import ChannelMessageInputAttachments from "./ChannelMessageInputAttachments";
 import ChannelMessageInputVideo from "./ChannelMessageInputVideo";
+import EmojiPicker from "./EmojiPicker";
 import { parseStreamLink } from "helpers";
 import { useDebouncedCallback } from "use-debounce";
-import { BiPaperclip, BiSolidPaperPlane } from "react-icons/bi";
+import { BiPaperclip, BiSmile, BiSolidPaperPlane } from "react-icons/bi";
 
 const ChannelMessageInput = () => {
   const [message, setMessage] = useState("");
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const formRef = useRef(null);
   const fileInputRef = useRef(null);
   const {
@@ -38,7 +40,25 @@ const ChannelMessageInput = () => {
       setReply(null);
       setAttachments([]);
       setTrack(null);
+      setShowEmojiPicker(false);
     }
+  };
+
+  const insertEmoji = (emoji) => {
+    const input = messageInputRef.current;
+    if (!input) {
+      setMessage((prev) => prev + emoji);
+      return;
+    }
+    const start = input.selectionStart ?? message.length;
+    const end = input.selectionEnd ?? message.length;
+    const next = message.slice(0, start) + emoji + message.slice(end);
+    setMessage(next);
+    requestAnimationFrame(() => {
+      input.focus();
+      const pos = start + emoji.length;
+      input.setSelectionRange(pos, pos);
+    });
   };
 
   const onKeyPressEnter = (e) => {
@@ -101,8 +121,14 @@ const ChannelMessageInput = () => {
       <form
         ref={formRef}
         onSubmit={onSubmitForm}
-        className="flex items-end p-3 bg-[#0b141a] border-t border-neutral-800"
+        className="relative flex items-end p-3 bg-[#0b141a] border-t border-neutral-800"
       >
+        {showEmojiPicker && (
+          <EmojiPicker
+            onSelect={insertEmoji}
+            onClose={() => setShowEmojiPicker(false)}
+          />
+        )}
         <div className="flex-grow">
           <input
             onChange={onChangeFileInput}
@@ -131,6 +157,15 @@ const ChannelMessageInput = () => {
                 {message + "\n"}
               </div>
             </div>
+            <button
+              type="button"
+              className="text-xl self-stretch px-0.5"
+              onClick={() => setShowEmojiPicker((v) => !v)}
+              title="Emoji"
+              aria-label="Open emoji picker"
+            >
+              <BiSmile />
+            </button>
             <button
               type="button"
               className="text-lg self-stretch -rotate-45"

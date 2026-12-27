@@ -87,6 +87,15 @@ CREATE TABLE IF NOT EXISTS votes (
   UNIQUE (user_id, track_id)
 );
 
+CREATE TABLE IF NOT EXISTS message_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  UNIQUE (message_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS presence (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
@@ -103,3 +112,4 @@ CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
 CREATE INDEX IF NOT EXISTS idx_tracks_playlist ON tracks(playlist_id, position);
 CREATE INDEX IF NOT EXISTS idx_channel_invites_channel ON channel_invites(channel_id);
 CREATE INDEX IF NOT EXISTS idx_presence_channel ON presence(channel_id);
+CREATE INDEX IF NOT EXISTS idx_message_reactions_message ON message_reactions(message_id);

@@ -29,6 +29,46 @@ const messageReducer = (state, { type, payload }) => {
           [payload.id]: payload,
         },
       };
+    case "UPDATE_MESSAGE_REACTIONS": {
+      const channelMessages = state[payload.channelId] || {};
+      const current = channelMessages[payload.messageId];
+      if (!current) return state;
+      return {
+        ...state,
+        [payload.channelId]: {
+          ...channelMessages,
+          [payload.messageId]: {
+            ...current,
+            reactions: payload.reactions,
+          },
+        },
+      };
+    }
+    case "SET_CHANNEL_REACTIONS": {
+      const channelMessages = state[payload.channelId];
+      if (!channelMessages) return state;
+      let changed = false;
+      const updated = {};
+      Object.entries(channelMessages).forEach(([key, message]) => {
+        if (!message.id) {
+          updated[key] = message;
+          return;
+        }
+        const nextReactions = payload.reactions[message.id] || [];
+        const prevReactions = message.reactions || [];
+        if (JSON.stringify(prevReactions) !== JSON.stringify(nextReactions)) {
+          changed = true;
+          updated[key] = { ...message, reactions: nextReactions };
+        } else {
+          updated[key] = message;
+        }
+      });
+      if (!changed) return state;
+      return {
+        ...state,
+        [payload.channelId]: updated,
+      };
+    }
     default:
       return state;
   }

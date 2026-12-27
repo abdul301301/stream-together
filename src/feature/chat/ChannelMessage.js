@@ -1,25 +1,37 @@
-import React from "react";
+import React, { useState } from "react";
 import useAuth from "context/AuthContext";
 import useChannel from "context/ChannelContext";
 import useMember from "context/MemberContext";
+import useMessage from "context/MessageContext";
 import ChannelMessageMore from "./ChannelMessageMore";
 import ChannelMessageImage from "./ChannelMessageImage";
 import ImageBlob from "components/ImageBlob";
 import ChannelMessageReply from "./ChannelMessageReply";
 import { Avatar } from "components/Avatar";
-import { BiCheckDouble, BiPlay, BiSolidTime, BiVideo } from "react-icons/bi";
+import {
+  BiCheckDouble,
+  BiPlay,
+  BiSmile,
+  BiSolidTime,
+  BiVideo,
+} from "react-icons/bi";
 import { decodeHtml, getStreamThumbnail } from "helpers";
+
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 const ChannelMessage = ({ message }) => {
   const { userId } = useAuth();
   const { updateTrack, selectedChannel, channels } = useChannel();
   const { members } = useMember();
+  const { toggleReaction } = useMessage();
+  const [showReactionPicker, setShowReactionPicker] = useState(false);
   const {
     created_at,
     users: rawUser,
     content,
     message_type,
     attachments,
+    reactions,
   } = message;
   const user = rawUser || { id: null, name: "Unknown", avatar: "" };
   const channel = channels[selectedChannel];
@@ -105,7 +117,96 @@ const ChannelMessage = ({ message }) => {
     return null;
   })();
 
-  if (userId === user.id) {
+  const isOwn = userId === user.id;
+  const canReact = Boolean(!message.is_deleted && message.id);
+  const reactionGroups = (reactions || []).reduce((acc, reaction) => {
+    const found = acc.find((group) => group.emoji === reaction.emoji);
+    if (found) {
+      found.count += 1;
+      if (reaction.user_id === userId) found.mine = true;
+    } else {
+      acc.push({
+        emoji: reaction.emoji,
+        count: 1,
+        mine: reaction.user_id === userId,
+      });
+    }
+    return acc;
+  }, []);
+
+  const actions = (
+    <div className="flex flex-col items-center gap-1 relative">
+      <ChannelMessageMore message={message} />
+      {canReact && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowReactionPicker((v) => !v)}
+            className="p-1 text-lg opacity-60 hover:opacity-100"
+            title="React"
+            aria-label="React to message"
+          >
+            <BiSmile />
+          </button>
+          {showReactionPicker && (
+            <>
+              <div
+                className="fixed inset-0 z-10"
+                onClick={() => setShowReactionPicker(false)}
+              />
+              <div
+                className={`absolute z-20 bottom-8 ${
+                  isOwn ? "right-0" : "left-0"
+                } flex gap-1 bg-[#202c33] border border-neutral-700 rounded-full px-2 py-1 shadow-xl`}
+              >
+                {QUICK_REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      toggleReaction(message.id, emoji);
+                      setShowReactionPicker(false);
+                    }}
+                    className="text-xl hover:scale-125 transition-transform"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const reactionsRow =
+    reactionGroups.length > 0 ? (
+      <div
+        className={`flex flex-wrap gap-1 mt-1 ${
+          isOwn ? "justify-end" : "justify-start"
+        }`}
+      >
+        {reactionGroups.map((group) => (
+          <button
+            key={group.emoji}
+            type="button"
+            onClick={() =>
+              canReact && toggleReaction(message.id, group.emoji)
+            }
+            className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-black/30 border ${
+              group.mine ? "border-cta" : "border-transparent"
+            }`}
+            title={group.mine ? "Remove your reaction" : "React"}
+          >
+            <span className="text-sm">{group.emoji}</span>
+            {group.count > 1 && <span>{group.count}</span>}
+          </button>
+        ))}
+      </div>
+    ) : null;
+
+  if (isOwn) {
     return (
       <div className="flex flex-row-reverse items-center ml-auto my-1 min-w-[100px] max-w-[90%] md:max-w-[80%]">
         <div className="bg-[#005c4b] text-secondary rounded-lg rounded-tr-none p-2 ml-2 min-w-[150px] shadow">
@@ -119,8 +220,9 @@ const ChannelMessage = ({ message }) => {
             {getMessageTime()}
             <BiCheckDouble className="text-base text-cyan-300" />
           </p>
+          {reactionsRow}
         </div>
-        <ChannelMessageMore message={message} />
+        {actions}
       </div>
     );
   } else {
@@ -139,8 +241,9 @@ const ChannelMessage = ({ message }) => {
             <p className="text-[11px] text-neutral-400 mt-1 -mb-1 text-right">
               {getMessageTime()}
             </p>
+            {reactionsRow}
           </div>
-          <ChannelMessageMore message={message} />
+          {actions}
         </div>
       </div>
     );
