@@ -1,16 +1,19 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import useAuth from "context/AuthContext";
 import useChannel from "context/ChannelContext";
 import useMember from "context/MemberContext";
 import YouTube from "react-youtube";
 import useTrack from "context/TrackContext";
 import { getStreamProvider, parseVimeoId } from "helpers";
+import { BiCollapse, BiExpand } from "react-icons/bi";
 
 const Player = () => {
   const PLAY_DELAY = 1; // seconds
+  const wrapperRef = useRef<any>(null);
   const videoRef = useRef<any>(null);
   const vimeoIframeRef = useRef<any>(null);
   const vimeoTime = useRef(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const { userId } = useAuth();
   const { tracks, playNextTrack } = useTrack();
   const {
@@ -38,6 +41,27 @@ const Player = () => {
       member.user_id === userId && member.channel_id === selectedChannel
   );
   const canControl = ["admin", "creator"].includes(userMembership?.role);
+
+  useEffect(() => {
+    const onChange = () =>
+      setIsFullscreen(document.fullscreenElement === wrapperRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    const element = wrapperRef.current;
+    if (!element) return;
+    try {
+      if (document.fullscreenElement === element) {
+        await document.exitFullscreen();
+      } else if (element.requestFullscreen) {
+        await element.requestFullscreen();
+      }
+    } catch (error) {
+      // Fullscreen can be blocked by the browser; keep the normal view.
+    }
+  };
 
   const getCurrentTime = () => {
     if (!start_at) return 0;
@@ -219,42 +243,48 @@ const Player = () => {
               vimeoTime.current = time;
             }
           },
-          getCurrentTime: () => vimeoTime.current,
+          getCurrentTime: () => vimeoTime.current || 0,
           getDuration: () => 0,
           getVideoData: () => ({ title: s.track?.metadata?.title || "" }),
         };
-        s.setVideoTitle(s.track?.metadata?.title || "Video");
-        if (!s.is_playing) {
-          const target = s.position || 0;
-          vimeoTime.current = target;
-          post("setCurrentTime", target);
-          post("pause");
-          s.setPlayerState(2);
-        } else {
-          const target = (s.position || 0) + s.getCurrentTime() + PLAY_DELAY;
-          vimeoTime.current = target;
-          post("setCurrentTime", target);
+        post("addEventListener", "play");
+        post("addEventListener", "pause");
+        post("addEventListener", "ended");
+        if (s.is_playing) {
+          post("setCurrentTime", s.position + s.getCurrentTime() + PLAY_DELAY);
           post("play");
-          s.setPlayerState(1);
+        } else {
+          post("setCurrentTime", s.position);
+          post("pause");
         }
-        post("getCurrentTime");
-      } else if (data.event === "play") {
+        return;
+      }
+
+      if (data.event === "play") {
         s.setPlayerState(1);
         s.setChannelPresenceState(true);
         if (!s.is_playing) {
           s.playTrack({
-            position: vimeoTime.current || s.position || 0,
-            duration: 0,
+            position: vimeoTime.current || 0,
+            duration: latest.current.player.current?.getDuration?.() || 0,
           });
         }
-      } else if (data.event === "pause") {
+        return;
+      }
+
+      if (data.event === "pause") {
         s.setPlayerState(2);
         s.setChannelPresenceState(false);
         if (s.is_playing) s.pauseTrack();
-      } else if (data.event === "ended") {
+        return;
+      }
+
+      if (data.event === "ended") {
         s.setPlayerState(0);
+        const current = s.track;
+        if (!current) return;
         const next = Object.values<any>(s.tracks[s.selectedChannel] || {}).find(
-          (tr) => tr.position === (s.track?.position ?? -99) + 1
+          (tr) => tr.position === current.position + 1
         );
         if (next) s.playNextTrack(s.selectedChannel);
       }
@@ -311,14 +341,19 @@ const Player = () => {
   }, [position, isDrive]);
 
   return (
-    <div className="min-h-[220px] bg-neutral-900">
+    <div
+      ref={wrapperRef}
+      className="stream-player relative w-full overflow-hidden bg-black h-[48vh] min-h-[240px] max-h-[480px] sm:h-[220px] sm:min-h-[220px] sm:max-h-none"
+    >
       {trackId && isYouTube && (
         <YouTube
           videoId={trackId}
-          iframeClassName={canControl ? "" : "pointer-events-none"}
+          iframeClassName={`w-full h-full ${
+            canControl ? "" : "pointer-events-none"
+          }`}
           opts={{
             width: "100%",
-            height: "220px",
+            height: "100%",
             playerVars: {
               autoplay: 1,
               enablejsapi: 1,
@@ -337,7 +372,7 @@ const Player = () => {
           src={`https://player.vimeo.com/video/${vimeoId}?api=1&autoplay=1&controls=${
             canControl ? 1 : 0
           }&title=0&byline=0&portrait=0`}
-          className={`w-full h-[220px] bg-black ${
+          className={`w-full h-full bg-black ${
             canControl ? "" : "pointer-events-none"
           }`}
           allow="autoplay; fullscreen; picture-in-picture"
@@ -348,7 +383,7 @@ const Player = () => {
         <iframe
           key={trackId}
           src={`https://drive.google.com/file/d/${trackId}/preview`}
-          className="w-full h-[220px] bg-black"
+          className="w-full h-full bg-black"
           allow="autoplay; fullscreen; picture-in-picture"
           allowFullScreen
           title={track?.metadata?.title || "Google Drive video"}
@@ -359,7 +394,9 @@ const Player = () => {
           key={trackId}
           ref={videoRef}
           src={trackId}
-          className={`w-full h-[220px] bg-black ${canControl ? "" : "pointer-events-none"}`}
+          className={`w-full h-full object-contain bg-black ${
+            canControl ? "" : "pointer-events-none"
+          }`}
           controls={canControl}
           playsInline
           onLoadedMetadata={onVideoLoaded}
@@ -367,6 +404,21 @@ const Player = () => {
           onPause={onVideoPause}
           onEnded={onVideoEnded}
         />
+      )}
+      {trackId && (
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen player"}
+          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          className="absolute top-2 right-2 z-20 flex h-9 w-9 items-center justify-center rounded-lg bg-black/65 text-white shadow-lg hover:bg-black/85 backdrop-blur-sm"
+        >
+          {isFullscreen ? (
+            <BiCollapse className="text-xl" />
+          ) : (
+            <BiExpand className="text-xl" />
+          )}
+        </button>
       )}
     </div>
   );

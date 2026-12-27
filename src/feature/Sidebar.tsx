@@ -9,7 +9,6 @@ import Button from "components/Button";
 import useMember from "context/MemberContext";
 import useChannel from "context/ChannelContext";
 import { BiDotsHorizontalRounded } from "react-icons/bi";
-import ThemeToggle from "components/ThemeToggle";
 
 const Sidebar = () => {
   const { setModal } = useModal();
@@ -50,8 +49,7 @@ const Sidebar = () => {
             @{users[userId]?.username}
           </span>
         </p>
-        <ThemeToggle className="ml-auto mr-1 !w-9 !h-9" />
-        <div className="relative" ref={setElement}>
+        <div className="ml-auto relative" ref={setElement}>
           <div
             onClick={() => setDropdown(!dropdown)}
             className="cursor-pointer"

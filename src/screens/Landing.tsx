@@ -8,7 +8,6 @@ import {
   BiCheck,
   BiLink,
   BiLogoGithub,
-  BiPaperclip,
   BiPlay,
   BiSearch,
   BiSmile,
@@ -40,7 +39,7 @@ const FEATURES = [
   {
     icon: <BiSmile />,
     title: "WhatsApp-style Group Chat",
-    text: "Reply to messages, react with emojis, send emojis, share images and files, and delete your own messages for everyone.",
+    text: "Reply to messages, react with any emoji, send emojis, see who reacted, and delete your own messages for everyone.",
   },
   {
     icon: <BiSolidAddToQueue />,
@@ -58,9 +57,9 @@ const FEATURES = [
     text: "Creators and admins can edit or delete the channel, invite people, and manage members. The creator can promote or demote admins.",
   },
   {
-    icon: <BiPaperclip />,
-    title: "File and Image Sharing",
-    text: "Drop files into chat, paste images, or use the file button. Files stay with the conversation for everyone in the channel.",
+    icon: <BiSmile />,
+    title: "Reactions and Replies",
+    text: "React with any emoji, tap a reaction to see which members reacted, reply to messages, and remove your own messages.",
   },
 ];
 
@@ -75,7 +74,7 @@ const FAQS = [
   },
   {
     q: "Where is my data stored?",
-    a: "Channels, messages, files, and queue data are stored in a Turso database. Google sign-in only confirms who you are. Your data is not stored inside your Gmail account.",
+    a: "Channels, messages, and queue data are stored in a Turso database. Google sign-in only confirms who you are. Your data is not stored inside your Gmail account.",
   },
   {
     q: "How does synchronized playback work?",
@@ -254,7 +253,7 @@ const Landing = () => {
                     Adding the next one to the queue
                   </div>
                   <div className="flex items-center gap-1 text-[10px] text-neutral-500 pt-1">
-                    <BiSmile /> Reactions, files, emojis and replies
+                    <BiSmile /> Reactions, emojis and replies
                   </div>
                 </div>
               </div>
@@ -306,7 +305,7 @@ const Landing = () => {
               [
                 <BiSmile key="icon" />,
                 "Live Group Chat",
-                "Reply, react, send emojis, share files and photos while the video plays.",
+                "Reply, react, send emojis and see who reacted while the video plays.",
               ],
               [
                 <BiSolidAddToQueue key="icon" />,

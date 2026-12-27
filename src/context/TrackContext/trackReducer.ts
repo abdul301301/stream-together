@@ -33,7 +33,7 @@ const trackReducer = (state: any, { type, payload }: any) => {
       };
     }
     case "DELETE_TRACK": {
-      const { [payload.trackId]: _, ...rest } = state[payload.channelId];
+      const { [payload.trackId]: _, ...rest } = state[payload.channelId] || {};
       return {
         ...state,
         [payload.channelId]: rest,

@@ -14,9 +14,9 @@ const MusicSettings = () => {
       className={`${
         rightSidebar === "player" ? "" : "hidden"
       } w-full sm:border-l sm:border-neutral-700 sm:w-[37%] sm:min-w-[200px] sm:max-w-sm 
-        flex flex-col`}
+        flex flex-col min-h-0`}
     >
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         <div className="flex justify-between items-center">
           <h2 className="text-2xl font-semibold">Now Streaming</h2>
           <div className="flex items-center gap-3">
@@ -38,7 +38,9 @@ const MusicSettings = () => {
         </div>
       </div>
       <Player />
-      {rightSidebar === "player" && <QueueList />}
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        {rightSidebar === "player" && <QueueList />}
+      </div>
     </div>
   );
 };

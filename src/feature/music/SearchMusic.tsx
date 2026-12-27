@@ -44,6 +44,7 @@ const videoMetadata = (video) => ({
 const SearchMusic = () => {
   const [mode, setMode] = useState("search");
   const [searchQuery, setSearchQuery] = useState<any>("");
+  const [lastQuery, setLastQuery] = useState("");
   const [results, setResults] = useState([]);
   const [nextToken, setNextToken] = useState<any>(null);
   const [hasSearched, setHasSearched] = useState(false);
@@ -83,14 +84,14 @@ const SearchMusic = () => {
         t.position > (currentPlayingTrack?.position ?? 0)
     );
 
-  const handleSearch = async (e) => {
-    e.preventDefault();
-    const query = searchQuery.trim();
+  const runSearch = async (rawQuery) => {
+    const query = String(rawQuery ?? "").trim();
     setSearchError("");
     if (!query) {
       setSearchError("Type something to search");
       return;
     }
+    setSearchQuery(query);
     setSearchLoading(true);
     setPlaylist(null);
     setResults([]);
@@ -103,12 +104,18 @@ const SearchMusic = () => {
       setResults(data.videos || []);
       setNextToken(data.next || null);
       setHasSearched(true);
+      setLastQuery(query);
     } catch (err) {
       setSearchError(err.message || "Search failed");
       setHasSearched(true);
     } finally {
       setSearchLoading(false);
     }
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    runSearch(searchQuery);
   };
 
   const handleLoadMore = async () => {
@@ -273,6 +280,9 @@ const SearchMusic = () => {
     }
   };
 
+  const recommendedQueries = lastQuery
+    ? [`${lastQuery} remix`, `${lastQuery} live`, `${lastQuery} playlist`, `${lastQuery} mix`]
+    : ["Lofi beats", "Top hits", "Relaxing music", "Party songs"];
   const thumbnail = preview
     ? getStreamThumbnail(preview.track_id, preview)
     : null;
@@ -376,6 +386,26 @@ const SearchMusic = () => {
             </button>
           </form>
         )}
+        {mode === "search" && (
+          <div className="mt-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+              {lastQuery ? `Recommended for "${lastQuery}"` : "Recommended searches"}
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {recommendedQueries.map((query) => (
+                <button
+                  key={query}
+                  type="button"
+                  disabled={searchLoading}
+                  onClick={() => runSearch(query)}
+                  className="text-xs px-2.5 py-1 rounded-full bg-neutral-800 border border-neutral-700 hover:border-cta hover:text-cta disabled:opacity-50"
+                >
+                  {query}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {mode === "search" && searchError && (
           <p className="text-sm text-red-400 mt-2 leading-relaxed">
             {searchError}
@@ -409,6 +439,16 @@ const SearchMusic = () => {
               <p className="text-xs text-neutral-400 mt-1 uppercase tracking-wide">
                 {providerLabel(preview.provider)}
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("search");
+                  runSearch(preview.title);
+                }}
+                className="mt-2 text-xs font-semibold text-cta hover:underline"
+              >
+                Find similar videos
+              </button>
               {error && (
                 <p className="text-sm text-red-400 mt-2 leading-relaxed">
                   {error}

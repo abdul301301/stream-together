@@ -3,7 +3,10 @@ import useAuth from "context/AuthContext";
 import useChannel from "context/ChannelContext";
 import useMember from "context/MemberContext";
 import useMessage from "context/MessageContext";
+import useUser from "context/UserContext";
 import ChannelMessageMore from "./ChannelMessageMore";
+import ReactionPicker from "./ReactionPicker";
+import ReactionDetails from "./ReactionDetails";
 import ChannelMessageImage from "./ChannelMessageImage";
 import ImageBlob from "components/ImageBlob";
 import ChannelMessageReply from "./ChannelMessageReply";
@@ -18,14 +21,14 @@ import {
 } from "react-icons/bi";
 import { decodeHtml, getStreamThumbnail } from "helpers";
 
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
-
 const ChannelMessage = ({ message }: any) => {
   const { userId } = useAuth();
   const { updateTrack, selectedChannel, channels } = useChannel();
   const { members } = useMember();
+  const { users } = useUser();
   const { toggleReaction } = useMessage();
   const [showReactionPicker, setShowReactionPicker] = useState(false);
+  const [showReactionDetails, setShowReactionDetails] = useState(false);
   const {
     created_at,
     users: rawUser,
@@ -200,31 +203,11 @@ const ChannelMessage = ({ message }: any) => {
             <BiSmile />
           </button>
           {showReactionPicker && (
-            <>
-              <div
-                className="fixed inset-0 z-10"
-                onClick={() => setShowReactionPicker(false)}
-              />
-              <div
-                className={`absolute z-20 bottom-8 ${
-                  isOwn ? "right-0" : "left-0"
-                } flex gap-1 bg-[#202c33] border border-neutral-700 rounded-full px-2 py-1 shadow-xl`}
-              >
-                {QUICK_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => {
-                      toggleReaction(message.id, emoji);
-                      setShowReactionPicker(false);
-                    }}
-                    className="text-xl hover:scale-125 transition-transform"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </>
+            <ReactionPicker
+              align={isOwn ? "right" : "left"}
+              onSelect={(emoji) => toggleReaction(message.id, emoji)}
+              onClose={() => setShowReactionPicker(false)}
+            />
           )}
         </div>
       )}
@@ -242,13 +225,11 @@ const ChannelMessage = ({ message }: any) => {
           <button
             key={group.emoji}
             type="button"
-            onClick={() =>
-              canReact && toggleReaction(message.id, group.emoji)
-            }
-            className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-black/30 border ${
+            onClick={() => setShowReactionDetails(true)}
+            className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-black/30 border hover:bg-black/45 ${
               group.mine ? "border-cta" : "border-transparent"
             }`}
-            title={group.mine ? "Remove your reaction" : "React"}
+            title="See who reacted"
           >
             <span className="text-sm">{group.emoji}</span>
             {group.count > 1 && <span>{group.count}</span>}
@@ -257,8 +238,22 @@ const ChannelMessage = ({ message }: any) => {
       </div>
     ) : null;
 
+  const reactionDetails = showReactionDetails ? (
+    <ReactionDetails
+      reactions={reactions || []}
+      users={users}
+      currentUserId={userId}
+      onClose={() => setShowReactionDetails(false)}
+      onRemove={(emoji) => {
+        toggleReaction(message.id, emoji);
+        setShowReactionDetails(false);
+      }}
+    />
+  ) : null;
+
   if (isOwn) {
     return (
+      <>
       <div className="flex flex-row-reverse items-center ml-auto my-1 min-w-[100px] max-w-[90%] md:max-w-[80%]">
         <div className="bg-[#005c4b] text-secondary rounded-lg rounded-tr-none p-2 ml-2 min-w-[150px] shadow">
           {message.replied_message && (
@@ -275,9 +270,12 @@ const ChannelMessage = ({ message }: any) => {
         </div>
         {actions}
       </div>
+      {reactionDetails}
+      </>
     );
   } else {
     return (
+      <>
       <div className="flex items-start my-1 max-w-[90%] md:max-w-[80%]">
         <Avatar src={user.avatar} showListening={isListening} />
         <div className="flex items-center">
@@ -297,6 +295,8 @@ const ChannelMessage = ({ message }: any) => {
           {actions}
         </div>
       </div>
+      {reactionDetails}
+      </>
     );
   }
 };

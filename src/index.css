@@ -159,6 +159,21 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) {
   clip-path: var(--magicui-theme-vt-clip-from);
 }
 
+/* Fullscreen stream player */
+.stream-player:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  min-height: 100vh;
+  max-height: none;
+  background: #000;
+}
+
+.stream-player:fullscreen iframe,
+.stream-player:fullscreen video {
+  width: 100%;
+  height: 100%;
+}
+
 /* =========================================================
    LIGHT THEME OVERRIDES
    The original components were written for the dark theme.

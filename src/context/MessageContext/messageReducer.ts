@@ -11,9 +11,9 @@ const messageReducer = (state: any, { type, payload }: any) => {
         ...state,
         [payload.channelId]: { ...state[payload.channelId], ...messages },
       };
-    case "INSERT_MESSAGE":
+    case "INSERT_MESSAGE": {
       const { id, channel_id, client_id } = payload;
-      const { [client_id]: _, ...otherMessages } = state[channel_id];
+      const { [client_id]: _, ...otherMessages } = state[channel_id] || {};
       return {
         ...state,
         [channel_id]: {
@@ -21,6 +21,7 @@ const messageReducer = (state: any, { type, payload }: any) => {
           [id || client_id]: payload,
         },
       };
+    }
     case "UPDATE_MESSAGE":
       return {
         ...state,

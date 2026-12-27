@@ -17,8 +17,11 @@
 - Search YouTube videos inside the app and press "Load more videos" for more
 - Paste YouTube playlist links to play the first video or add the whole playlist to the queue
 - Support for YouTube, Vimeo, Google Drive video links, and direct video files
-- WhatsApp-style chat: replies, reactions, emoji picker, emoji sender, file and image sharing, and delete own message
+- WhatsApp-style chat: replies, emoji picker, emoji sender, reactions with any emoji, a WhatsApp-style list of who reacted, and delete own message
 - "Paste a link" in chat shows a small video preview before you send it
+- Search recommendations based on your last search, plus a "Find similar videos" button on a selected result
+- Mobile player fills half the screen and has a fullscreen button
+- Light and dark theme toggle in the channel bar, landing page, and sign-up screen
 - Group channels with private invite links and roles (creator, admin, member)
 - 3-dot channel menu and right-click menu for edit, search, delete, and leave options
 - Admin controls: creator can promote or demote admins; creator and admins can edit or delete the channel; members can only leave
@@ -99,7 +102,7 @@ The app works with guest access without any Google setup. To turn on **Continue 
 
 5. Restart the app.
 
-Google sign-in only verifies who you are. Your channels, messages, files, and queue data are stored in your Turso database, not in your Gmail account. Users who sign in with Google get a stable user id based on their Google account.
+Google sign-in only verifies who you are. Your channels, messages, and queue data are stored in your Turso database, not in your Gmail account. Users who sign in with Google get a stable user id based on their Google account.
 
 If `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is empty, the Google button shows a small setup note.
 
@@ -144,7 +147,7 @@ Main tables:
 - `members` – user membership and role in a channel
 - `messages` – text, track, image, and file messages (with delete flag)
 - `message_reactions` – emoji reaction per user per message
-- `attachments` – images and files attached to messages
+- `attachments` – legacy attachment rows (kept for older messages; new file uploads are disabled)
 - `channel_invites` – invite links
 - `playlists` and `tracks` – queue and track metadata
 - `presence` – who is watching/listening in a channel
@@ -174,13 +177,9 @@ New members join with the **member** role. The creator can promote a member to a
 
 - **Creator:** Edit the channel name, open invite and add-member tools, promote or demote admins, remove members, delete the channel. The creator cannot be removed.
 - **Admin:** Edit the channel name, invite and add members, remove regular members, delete the channel, play and control the stream.
-- **Member:** Chat, react, share files and images, request videos in chat, and leave the channel. Members cannot edit or delete the channel, or change roles.
+- **Member:** Chat, react, reply, request videos in chat, and leave the channel. Members cannot edit or delete the channel, or change roles.
 
 Open the 3-dot menu in the channel bar (or right-click the channel bar) to find search, edit/info, delete, and leave options.
-
-## Chat Files
-
-Press the paperclip button to share images, or press the file button to share any file up to 5 MB. Files are stored with the message and can be downloaded by channel members. Dropping files onto the chat also works.
 
 ## Deployment
 
@@ -189,6 +188,17 @@ Press the paperclip button to share images, or press the file button to share an
 - Add `NEXT_PUBLIC_GOOGLE_CLIENT_ID` if you want Google sign-in. Add your production URL to Google OAuth origins.
 - For any Node.js host, run `npm run build` and then `npm run start`.
 - The Turso token is used from the browser, so it is visible in the frontend code. For a public app, add a small backend between the browser and Turso later to keep the token private.
+
+## Checks
+
+Run these before deploying:
+
+```sh
+npx tsc --noEmit
+npm run build
+```
+
+`npm run build` must pass for Vercel. The GitHub repository root is the Next.js app root, so Vercel can import it directly without a subfolder.
 
 ## Author
 

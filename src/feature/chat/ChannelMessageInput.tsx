@@ -1,51 +1,25 @@
 import React, { useState, useRef } from "react";
 import Button from "components/Button";
 import useMessage from "context/MessageContext";
-import {
-  filterAnyFiles,
-  filterImageFiles,
-  isMobileDevice,
-  parseStreamLink,
-} from "helpers";
+import { isMobileDevice, parseStreamLink } from "helpers";
 import ChannelMessageInputReply from "./ChannelMessageInputReply";
-import ChannelMessageInputAttachments from "./ChannelMessageInputAttachments";
 import ChannelMessageInputVideo from "./ChannelMessageInputVideo";
 import EmojiPicker from "./EmojiPicker";
 import { useDebouncedCallback } from "use-debounce";
-import {
-  BiFile,
-  BiPaperclip,
-  BiSmile,
-  BiSolidPaperPlane,
-} from "react-icons/bi";
+import { BiSmile, BiSolidPaperPlane } from "react-icons/bi";
 
 const ChannelMessageInput = () => {
   const [message, setMessage] = useState<any>("");
   const [sending, setSending] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const formRef = useRef<any>(null);
-  const fileInputRef = useRef<any>(null);
-  const anyFileInputRef = useRef<any>(null);
   const {
     sendMessage,
     setReply,
-    setAttachments,
-    attachments,
     track,
     setTrack,
     messageInputRef,
   } = useMessage();
-
-  const addFiles = (files) => {
-    if (!files.length) return;
-    setAttachments((prev) => {
-      const keys = new Set(prev.map((file) => `${file.name}-${file.size}`));
-      const next = files.filter(
-        (file) => !keys.has(`${file.name}-${file.size}`)
-      );
-      return [...prev, ...next];
-    });
-  };
 
   const onSubmitForm = async (e) => {
     e.preventDefault();
@@ -53,7 +27,7 @@ const ChannelMessageInput = () => {
     messageInputRef.current?.focus();
     const trimmedMessage = message.trim();
 
-    if (trimmedMessage || attachments.length || track) {
+    if (trimmedMessage || track) {
       setSending(true);
       try {
         let contentType = "text";
@@ -61,30 +35,12 @@ const ChannelMessageInput = () => {
         if (track) {
           contentType = "track";
           content = track;
-        } else if (attachments.length) {
-          const allImages = attachments.every((file) =>
-            file.type?.startsWith("image/")
-          );
-          contentType = allImages ? "image" : "file";
-          if (!allImages) {
-            content = {
-              body: trimmedMessage,
-              files: attachments.map((file) => ({
-                name: file.name,
-                type: file.type,
-                size: file.size,
-              })),
-            };
-          }
         }
-        await sendMessage(content, contentType, attachments);
+        await sendMessage(content, contentType);
         setMessage("");
         setReply(null);
-        setAttachments([]);
         setTrack(null);
         setShowEmojiPicker(false);
-        if (fileInputRef.current) fileInputRef.current.value = "";
-        if (anyFileInputRef.current) anyFileInputRef.current.value = "";
       } finally {
         setSending(false);
       }
@@ -117,23 +73,6 @@ const ChannelMessageInput = () => {
       e.preventDefault();
       formRef.current.requestSubmit();
     }
-  };
-
-  const onChangeFileInput = (e) => {
-    const files = Array.from(e.target.files || []).filter(filterImageFiles);
-    addFiles(files);
-    e.target.value = "";
-  };
-
-  const onChangeAnyFileInput = (e) => {
-    const files = Array.from(e.target.files || []).filter(filterAnyFiles);
-    addFiles(files);
-    e.target.value = "";
-  };
-
-  const onPasteMessageInput = (e) => {
-    const files = Array.from(e.clipboardData.files || []).filter(filterAnyFiles);
-    addFiles(files);
   };
 
   const handleChangeMessageInput = (e) => {
@@ -169,15 +108,11 @@ const ChannelMessageInput = () => {
   return (
     <div>
       <ChannelMessageInputReply />
-      {track ? (
-        <ChannelMessageInputVideo track={track} />
-      ) : (
-        <ChannelMessageInputAttachments />
-      )}
+      {track && <ChannelMessageInputVideo track={track} />}
       <form
         ref={formRef}
         onSubmit={onSubmitForm}
-        className="chat-input-bar relative flex items-end p-3 bg-[#0b141a] border-t border-neutral-800"
+        className="chat-input-bar relative flex items-end gap-2 p-3 bg-[#0b141a] border-t border-neutral-800"
       >
         {showEmojiPicker && (
           <EmojiPicker
@@ -185,75 +120,39 @@ const ChannelMessageInput = () => {
             onClose={() => setShowEmojiPicker(false)}
           />
         )}
-        <div className="flex-grow">
-          <input
-            onChange={onChangeFileInput}
-            accept="image/*"
-            multiple
-            type="file"
-            className="hidden"
-            ref={fileInputRef}
-          />
-          <input
-            onChange={onChangeAnyFileInput}
-            multiple
-            type="file"
-            className="hidden"
-            ref={anyFileInputRef}
-          />
-          <div className="flex items-end gap-2 w-full bg-[#202c33] rounded-2xl p-2 pr-3">
-            <div className="grid w-full">
-              <textarea
-                ref={messageInputRef}
-                onPaste={onPasteMessageInput}
-                onKeyDown={onKeyPressEnter}
-                onChange={handleChangeMessageInput}
-                value={message}
-                placeholder="Type a message"
-                className="resize-none min-h-[26px] max-h-[100px] overflow-y-auto bg-transparent outline-none col-start-1 row-start-1"
-                rows={1}
-              />
-              <div
-                className="invisible max-h-[100px] whitespace-pre-wrap break-words col-start-1 row-start-1 pointer-events-none"
-                aria-hidden="true"
-              >
-                {message + "\n"}
-              </div>
+        <div className="flex items-end gap-1.5 flex-1 min-w-0 bg-[#202c33] rounded-2xl p-2 pr-1.5">
+          <div className="grid flex-1 min-w-0">
+            <textarea
+              ref={messageInputRef}
+              onKeyDown={onKeyPressEnter}
+              onChange={handleChangeMessageInput}
+              value={message}
+              placeholder="Type a message"
+              className="resize-none min-h-[26px] max-h-[100px] overflow-y-auto bg-transparent outline-none col-start-1 row-start-1 w-full min-w-0"
+              rows={1}
+            />
+            <div
+              className="invisible max-h-[100px] whitespace-pre-wrap break-words col-start-1 row-start-1 pointer-events-none min-w-0"
+              aria-hidden="true"
+            >
+              {message + "\n"}
             </div>
-            <button
-              type="button"
-              className="text-xl self-stretch px-0.5"
-              onClick={() => setShowEmojiPicker((v) => !v)}
-              title="Emoji"
-              aria-label="Open emoji picker"
-            >
-              <BiSmile />
-            </button>
-            <button
-              type="button"
-              className="text-lg self-stretch -rotate-45"
-              onClick={() => fileInputRef.current?.click()}
-              title="Share image"
-              aria-label="Share image"
-            >
-              <BiPaperclip />
-            </button>
-            <button
-              type="button"
-              className="text-xl self-stretch px-0.5"
-              onClick={() => anyFileInputRef.current?.click()}
-              title="Share file"
-              aria-label="Share file"
-            >
-              <BiFile />
-            </button>
           </div>
+          <button
+            type="button"
+            className="shrink-0 self-end flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-neutral-700/60"
+            onClick={() => setShowEmojiPicker((v) => !v)}
+            title="Emoji"
+            aria-label="Open emoji picker"
+          >
+            <BiSmile />
+          </button>
         </div>
         <Button
           type="cta"
           loading={sending}
-          disabled={!(message.trim() || attachments.length || track) || sending}
-          className="ml-2 text-xl self-stretch"
+          disabled={!(message.trim() || track) || sending}
+          className="shrink-0 self-stretch text-xl px-3 flex items-center justify-center"
         >
           <BiSolidPaperPlane />
         </Button>

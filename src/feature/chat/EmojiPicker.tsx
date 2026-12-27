@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 
-const EMOJI_GROUPS = [
+export const EMOJI_GROUPS = [
   {
     label: "😀",
     emojis: [

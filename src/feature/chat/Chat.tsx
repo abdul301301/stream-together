@@ -2,9 +2,6 @@ import React, { useState } from "react";
 import ChannelNav from "./ChannelNav";
 import ChannelConversation from "./ChannelConversation";
 import ChannelMessageInput from "./ChannelMessageInput";
-import DropZone from "components/DropZone";
-import useMessage from "context/MessageContext";
-import { filterAnyFiles } from "helpers";
 import useMember from "context/MemberContext";
 import useChannel from "context/ChannelContext";
 import ChannelAddMember from "feature/setting/ChannelAddMember";
@@ -14,28 +11,13 @@ import ChannelAddMemberBanner from "./ChannelAddMemberBanner";
 import ChannelMusicPlayerBanner from "./ChannelMusicPlayerBanner";
 
 const Chat = ({ loading }: any) => {
-  const [isDragged, setIsDragged] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showAddMemberBanner, setShowAddMemberBanner] = useState(true);
-  const { setAttachments } = useMessage();
   const { members } = useMember();
   const { selectedChannel } = useChannel();
   const channelMembers = Object.values<any>(members).filter(
     (membership) => membership.channel_id === selectedChannel
   );
-
-  const onDropFiles = (files) => {
-    const allowedFiles = files.filter(filterAnyFiles);
-    setAttachments((prev) => {
-      const keys = new Set(prev.map((file) => `${file.name}-${file.size}`));
-      return [
-        ...prev,
-        ...allowedFiles.filter(
-          (file) => !keys.has(`${file.name}-${file.size}`)
-        ),
-      ];
-    });
-  };
 
   const handleAddMember = () => {
     setIsModalOpen(true);
@@ -43,30 +25,21 @@ const Chat = ({ loading }: any) => {
 
   return (
     <>
-      <DropZone onDrop={onDropFiles} onIsDraggedChange={setIsDragged}>
-        <div className="flex flex-col flex-grow relative w-full">
-          <div
-            className={`bg-primary bg-opacity-70 inset-0 absolute z-10 flex items-center justify-center ${
-              isDragged ? "block" : "hidden"
-            }`}
-          >
-            <h2 className="text-2xl font-semibold">Drop Your Files</h2>
-          </div>
-          <ChannelNav />
-          <ChannelMusicPlayerBanner />
-          {channelMembers.length === 1 &&
-            channelMembers[0].role !== "member" &&
-            showAddMemberBanner &&
-            !loading && (
-              <ChannelAddMemberBanner
-                onClick={handleAddMember}
-                onClose={() => setShowAddMemberBanner(false)}
-              />
-            )}
-          <ChannelConversation />
-          <ChannelMessageInput />
-        </div>
-      </DropZone>
+      <div className="flex flex-col flex-grow relative w-full min-w-0">
+        <ChannelNav />
+        <ChannelMusicPlayerBanner />
+        {channelMembers.length === 1 &&
+          channelMembers[0].role !== "member" &&
+          showAddMemberBanner &&
+          !loading && (
+            <ChannelAddMemberBanner
+              onClick={handleAddMember}
+              onClose={() => setShowAddMemberBanner(false)}
+            />
+          )}
+        <ChannelConversation />
+        <ChannelMessageInput />
+      </div>
       {isModalOpen && (
         <Modal onClose={() => setIsModalOpen(false)}>
           <div className="bg-primary px-6 sm:px-8 py-6 w-screen h-screen sm:h-auto sm:w-96 max-w-md rounded-lg">
