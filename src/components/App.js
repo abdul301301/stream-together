@@ -1,5 +1,5 @@
-import React, { lazy, Suspense } from "react";
-import { QueryClient, QueryClientProvider } from "react-query";
+import React, { lazy, Suspense, useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PageProvider } from "context/PageContext";
 import { ModalProvider } from "context/ModalContext";
 import Spinner from "./Spinner";
@@ -37,7 +37,7 @@ const MessageProvider = lazy(() =>
 const Router = lazy(() => import("./Router"));
 
 const App = () => {
-  const queryClient = new QueryClient();
+  const [queryClient] = useState(() => new QueryClient());
 
   const fallback = (
     <div className="flex items-center justify-center text-secondary bg-primary h-screen">

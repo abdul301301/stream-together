@@ -1,4 +1,4 @@
-import { useQuery } from "react-query";
+import { useQuery } from "@tanstack/react-query";
 
 const fetchImageBlob = async (url) => {
   const res = await fetch(url);
@@ -7,7 +7,9 @@ const fetchImageBlob = async (url) => {
 };
 
 export default function useFetchImage(url) {
-  const query = useQuery(["image", url], () => fetchImageBlob(url), {
+  const query = useQuery({
+    queryKey: ["image", url],
+    queryFn: () => fetchImageBlob(url),
     enabled: false,
   });
   return query;

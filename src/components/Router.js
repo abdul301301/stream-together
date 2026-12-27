@@ -7,9 +7,9 @@ import useModal from "context/ModalContext";
 import Spinner from "./Spinner";
 import useError from "hooks/useError";
 
-const Home = lazy(() => import("pages/Home"));
-const SignUp = lazy(() => import("pages/SignUp"));
-const Landing = lazy(() => import("pages/Landing"));
+const Home = lazy(() => import("screens/Home"));
+const SignUp = lazy(() => import("screens/SignUp"));
+const Landing = lazy(() => import("screens/Landing"));
 
 const Router = () => {
   const { modal } = useModal();

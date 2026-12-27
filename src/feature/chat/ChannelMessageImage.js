@@ -7,10 +7,10 @@ import ImagePlaceholder from "assets/placeholder-image.png";
 import { BiSolidDownload } from "react-icons/bi";
 
 const ChannelMessageImage = ({ image }) => {
-  const { data, status, refetch } = useFetchImage(image.url);
+  const { data, status, fetchStatus, refetch } = useFetchImage(image.url);
   const { setModal } = useModal();
 
-  if (status === "idle" || status === "loading")
+  if (status === "pending")
     return (
       <div
         onClick={() => refetch()}
@@ -22,7 +22,7 @@ const ChannelMessageImage = ({ image }) => {
         }}
       >
         <div className="flex justify-center items-center w-full h-full">
-          {status === "idle" ? (
+          {fetchStatus === "idle" ? (
             <div className="flex items-center justify-center w-14 h-14 text-primary border-2 border-primary p-3 rounded-full">
               <BiSolidDownload className="text-3xl" />
             </div>

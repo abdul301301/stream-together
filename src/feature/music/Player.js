@@ -322,7 +322,7 @@ const Player = () => {
               autoplay: 1,
               enablejsapi: 1,
               disablekb: 1,
-              origin: process.env.REACT_APP_BASE_URL,
+              origin: process.env.NEXT_PUBLIC_BASE_URL,
             },
           }}
           onReady={onReady}
