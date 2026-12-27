@@ -11,7 +11,8 @@
 
 ## Features
 
-- Built with Next.js App Router (Next.js 16) and React 19
+- Written in TypeScript with Next.js App Router (Next.js 16) and React 19
+- Light and dark theme with the animated circle-reveal toggle (View Transitions API), saved in the browser, with no flash on first load
 - Landing page with hero, features, how it works, FAQ, and start buttons
 - Search YouTube videos inside the app and press "Load more videos" for more
 - Paste YouTube playlist links to play the first video or add the whole playlist to the queue
@@ -30,6 +31,7 @@
 
 - [Next.js 16](https://nextjs.org) (App Router, Turbopack)
 - [React 19](https://react.dev)
+- [TypeScript](https://www.typescriptlang.org)
 - [Turso](https://turso.tech) database (SQLite / libSQL) with `@libsql/client`
 - [Tailwind CSS](https://tailwindcss.com)
 - [TanStack Query](https://tanstack.com/query) v5
@@ -113,19 +115,20 @@ If `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is empty, the Google button shows a small setu
 
 ```text
 app/
-  layout.js                  Root layout, metadata, and global CSS
-  page.js                    Client entry page (loads the app)
-  api/search/route.js        YouTube video search server route
-  api/playlist/route.js      YouTube playlist server route
-  api/auth/google/route.js   Google sign-in check and user setup
+  layout.tsx                 Root layout, metadata, theme bootstrap, and global CSS
+  page.tsx                   Client entry page (loads the app)
+  api/search/route.ts        YouTube video search server route
+  api/playlist/route.ts      YouTube playlist server route
+  api/auth/google/route.ts   Google sign-in check and user setup
 src/
-  components/                Shared UI components
+  components/                Shared UI components (ThemeToggle.tsx has the animated theme toggle)
   context/                   App state providers (auth, channels, chat, tracks)
   db/                        Turso client and database functions
   feature/                   Chat, player, settings, and queue features
   helpers/                   Link parsing and small helpers
   hooks/                     Custom React hooks
   screens/                   Landing, sign-up, and home screens
+  index.css                  Tailwind layers, light/dark theme tokens, toggle and View Transition styles
 public/                      Icons, logo, manifest, and robots.txt
 schema.sql                   SQLite schema for Turso
 ```
@@ -193,10 +196,6 @@ Press the paperclip button to share images, or press the file button to share an
 
 - GitHub: [github.com/AliHamza-Coder](https://github.com/AliHamza-Coder)
 - Email: [mralihamza.bz@gmail.com](mailto:mralihamza.bz@gmail.com)
-
-## Credits
-
-Based on the original Listen Together project by [Aryan](https://www.linkedin.com/in/aryan-mehrabi/).
 
 ## License
 

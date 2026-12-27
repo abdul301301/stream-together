@@ -40,9 +40,13 @@
     ]
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.4",
     "postcss": "^8.4.12",
-    "tailwindcss": "^3.4.17"
+    "tailwindcss": "^3.4.17",
+    "typescript": "^7.1.2"
   },
   "description": "Watch movies and listen to music together with friends. Group chat, video search, and synced streaming using Turso.",
   "author": "Ali Hamza (https://github.com/AliHamza-Coder)",

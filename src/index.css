@@ -2,18 +2,258 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  --color-primary: 248 250 252;
+  --color-secondary: 15 23 42;
+  --color-cta: 8 145 178;
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-primary: 20 20 20;
+  --color-secondary: 230 236 239;
+  --color-cta: 49 171 196;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background-color: rgb(var(--color-primary));
+  color: rgb(var(--color-secondary));
+}
+
+/* Scrollbar */
 ::-webkit-scrollbar {
-  @apply w-3;
+  width: 12px;
+  height: 12px;
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-neutral-800;
+  background: rgb(var(--color-primary));
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-neutral-600;
+  background: rgb(148 163 184 / 0.55);
+  border-radius: 9999px;
+  border: 3px solid rgb(var(--color-primary));
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-neutral-500;
+  background: rgb(100 116 139 / 0.75);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #525252;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #737373;
+}
+
+/* =========================================================
+   ANIMATED THEME TOGGLER
+   Circle-reveal effect using the View Transitions API,
+   copied from hamvero.space.
+   ========================================================= */
+
+.dark-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 0.7rem;
+  border: 1px solid rgb(148 163 184 / 0.28);
+  color: rgb(var(--color-secondary));
+  background: transparent;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.dark-toggle:hover {
+  color: rgb(var(--color-cta));
+  border-color: rgb(var(--color-cta) / 0.5);
+  background: rgb(var(--color-cta) / 0.08);
+}
+
+.dark-toggle:focus-visible {
+  outline: 2px solid rgb(var(--color-cta));
+  outline-offset: 2px;
+}
+
+.dark-toggle svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.icon-moon {
+  display: block;
+}
+
+.icon-sun {
+  display: none;
+}
+
+.dark .icon-moon {
+  display: none;
+}
+
+.dark .icon-sun {
+  display: block;
+}
+
+/* Logo / toggle ripple when theme changes */
+.logo-shift .theme-logo {
+  animation: theme-logo-shift 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.logo-shift .dark-toggle svg {
+  animation: theme-toggle-spin 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes theme-logo-shift {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  40% {
+    transform: scale(0.82) rotate(-10deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes theme-toggle-spin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(90deg) scale(0.82);
+  }
+  100% {
+    transform: rotate(180deg) scale(1);
+  }
+}
+
+/* Disable default view-transition animations — JS drives the reveal */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Scoped to the toggler — it sets these only during a theme toggle */
+html[data-magicui-theme-vt="active"]::view-transition-group(root) {
+  animation-duration: var(--magicui-theme-toggle-vt-duration);
+}
+
+html[data-magicui-theme-vt="active"]::view-transition-new(root) {
+  clip-path: var(--magicui-theme-vt-clip-from);
+}
+
+/* =========================================================
+   LIGHT THEME OVERRIDES
+   The original components were written for the dark theme.
+   These map the old neutral / WhatsApp colors to light colors.
+   ========================================================= */
+
+/* Text */
+html:not(.dark) .text-primary {
+  color: #0b1220;
+}
+html:not(.dark) .text-neutral-100,
+html:not(.dark) .text-neutral-200 {
+  color: #1e293b;
+}
+html:not(.dark) .text-neutral-300 {
+  color: #475569;
+}
+html:not(.dark) .text-neutral-300\/80 {
+  color: rgb(71 85 105 / 0.8);
+}
+html:not(.dark) .text-neutral-400,
+html:not(.dark) .text-neutral-500 {
+  color: #64748b;
+}
+html:not(.dark) .text-neutral-600 {
+  color: #475569;
+}
+html:not(.dark) .text-neutral-700 {
+  color: #cbd5e1;
+}
+html:not(.dark) .hover\:text-white:hover {
+  color: #0f172a;
+}
+
+/* Borders */
+html:not(.dark) .border-primary {
+  border-color: #0b1220;
+}
+html:not(.dark) .border-neutral-800 {
+  border-color: #e2e8f0;
+}
+html:not(.dark) .border-neutral-700 {
+  border-color: #cbd5e1;
+}
+html:not(.dark) .border-neutral-600 {
+  border-color: #94a3b8;
+}
+html:not(.dark) .border-neutral-500 {
+  border-color: #64748b;
+}
+@media (min-width: 640px) {
+  html:not(.dark) .sm\:border-neutral-700 {
+    border-color: #cbd5e1;
+  }
+}
+
+/* Surfaces */
+html:not(.dark) .bg-neutral-900 {
+  background-color: #ffffff;
+}
+html:not(.dark) .bg-neutral-900\/40 {
+  background-color: rgb(255 255 255 / 0.72);
+}
+html:not(.dark) .bg-neutral-800 {
+  background-color: #f1f5f9;
+}
+html:not(.dark) .bg-neutral-700 {
+  background-color: #e2e8f0;
+}
+html:not(.dark) .bg-neutral-600 {
+  background-color: #cbd5e1;
+}
+html:not(.dark) .hover\:bg-neutral-800:hover {
+  background-color: #f1f5f9;
+}
+html:not(.dark) .hover\:bg-neutral-700:hover {
+  background-color: #e2e8f0;
+}
+html:not(.dark) .hover\:bg-neutral-600:hover {
+  background-color: #cbd5e1;
+}
+
+/* Chat / WhatsApp colors */
+html:not(.dark) .bg-\[\#0b141a\] {
+  background-color: #efeae2;
+}
+html:not(.dark) .chat-input-bar {
+  background-color: #f0f2f5;
+}
+html:not(.dark) .bg-\[\#202c33\] {
+  background-color: #f1f5f9;
+}
+html:not(.dark) .chat-input-bar .bg-\[\#202c33\] {
+  background-color: #ffffff;
+}
+html:not(.dark) .bg-\[\#005c4b\] {
+  background-color: #d9fdd3;
 }
