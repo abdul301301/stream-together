@@ -29,3 +29,6 @@ yarn-error.log*
 
 # tooling
 .freebuff
+
+# TypeScript build info
+*.tsbuildinfo
