@@ -19,8 +19,27 @@ import {
   BiVideo,
   BiX,
 } from "react-icons/bi";
-import { decodeHtml, getStreamThumbnail, parseStreamLink } from "helpers";
+import {
+  decodeHtml,
+  getStreamThumbnail,
+  parseStreamLink,
+  parseYouTubePlaylistId,
+} from "helpers";
 import { queueTrack } from "db/api";
+
+const providerLabel = (provider) => {
+  if (provider === "youtube") return "YouTube";
+  if (provider === "vimeo") return "Vimeo";
+  if (provider === "gdrive") return "Google Drive";
+  return "Direct video";
+};
+
+const videoMetadata = (video) => ({
+  title: video.title,
+  provider: "youtube",
+  url: video.url,
+  thumbnail: video.thumbnail,
+});
 
 const SearchMusic = () => {
   const [mode, setMode] = useState("search");
@@ -31,6 +50,8 @@ const SearchMusic = () => {
   const [searchLoading, setSearchLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [playlist, setPlaylist] = useState(null);
+  const [playlistAdding, setPlaylistAdding] = useState(false);
   const [link, setLink] = useState("");
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
@@ -45,7 +66,7 @@ const SearchMusic = () => {
   const { tracks } = useTrack();
   const { setRightSidebar } = useRightSidebar();
   const channel = channels[selectedChannel];
-  const playlist = playlists[selectedChannel];
+  const queuePlaylist = playlists[selectedChannel];
   const role =
     Object.values(members).find(
       (member) =>
@@ -71,6 +92,7 @@ const SearchMusic = () => {
       return;
     }
     setSearchLoading(true);
+    setPlaylist(null);
     setResults([]);
     setNextToken(null);
     setHasSearched(false);
@@ -128,15 +150,41 @@ const SearchMusic = () => {
 
   const handleLoad = async (e) => {
     e.preventDefault();
+    const value = link.trim();
     setError("");
     setPreview(null);
-    if (!link.trim()) {
-      setError("Paste a YouTube or video link first");
+    setPlaylist(null);
+    if (!value) {
+      setError("Paste a YouTube, playlist, Drive, or video link first");
       return;
     }
+
+    const playlistId = parseYouTubePlaylistId(value);
+    if (playlistId) {
+      setLoading(true);
+      try {
+        const res = await fetch(
+          `/api/playlist?id=${encodeURIComponent(playlistId)}`
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not load playlist");
+        if (!data.videos?.length) {
+          throw new Error("No videos found in that playlist");
+        }
+        setPlaylist(data);
+        setResults(data.videos);
+      } catch (err) {
+        setError(err.message || "Could not load playlist");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     setLoading(true);
     try {
-      const data = await parseStreamLink(link);
+      const data = await parseStreamLink(value);
+      setResults([]);
       setPreview(data);
     } catch (err) {
       setError(err.message || "Could not read that link");
@@ -161,14 +209,14 @@ const SearchMusic = () => {
   };
 
   const handleQueue = async () => {
-    if (!preview || !playlist?.id) return;
+    if (!preview || !queuePlaylist?.id) return;
     setLoading(true);
     setError("");
     try {
       await queueTrack({
         trackId: preview.track_id,
         metadata,
-        playlistId: playlist.id,
+        playlistId: queuePlaylist.id,
         userId,
       });
       setPreview(null);
@@ -198,9 +246,39 @@ const SearchMusic = () => {
     }
   };
 
+  const handlePlayPlaylistFirst = () => {
+    const first = playlist?.videos?.[0];
+    if (!first) return;
+    updateTrack(first.videoId, videoMetadata(first));
+    setRightSidebar("player");
+  };
+
+  const handleAddPlaylistToQueue = async () => {
+    if (!playlist?.videos?.length || !queuePlaylist?.id || playlistAdding) return;
+    setPlaylistAdding(true);
+    setError("");
+    try {
+      for (const video of playlist.videos) {
+        await queueTrack({
+          trackId: video.videoId,
+          metadata: videoMetadata(video),
+          playlistId: queuePlaylist.id,
+          userId,
+        });
+      }
+    } catch (err) {
+      setError(err.message || "Could not add playlist to queue");
+    } finally {
+      setPlaylistAdding(false);
+    }
+  };
+
   const thumbnail = preview
     ? getStreamThumbnail(preview.track_id, preview)
     : null;
+  const showVideoList =
+    (mode === "search" && results.length > 0) ||
+    (mode === "link" && playlist && results.length > 0);
 
   return (
     <div
@@ -210,13 +288,17 @@ const SearchMusic = () => {
       <div className="px-5 pt-5">
         <div className="flex justify-between">
           <h2 className="text-2xl font-semibold">Add a Stream</h2>
-          <button type="button" onClick={() => setRightSidebar("")}>
+          <button
+            type="button"
+            onClick={() => setRightSidebar("")}
+            aria-label="Close add stream panel"
+          >
             <BiX className="text-3xl" />
           </button>
         </div>
         <p className="text-sm text-neutral-400 mt-1">
-          Search YouTube for music, movies, and videos, or paste a link to stream
-          together.
+          Search YouTube for music, movies, and videos, or paste a video,
+          playlist, or Google Drive link.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-neutral-800 p-1 text-sm font-semibold">
           <button
@@ -224,11 +306,13 @@ const SearchMusic = () => {
             onClick={() => {
               setMode("search");
               setError("");
+              setPlaylist(null);
             }}
-            className={`py-1.5 rounded ${
+            className={`py-1.5 rounded flex items-center justify-center gap-1.5 ${
               mode === "search" ? "bg-cta text-primary" : "text-neutral-300"
             }`}
           >
+            <BiSearch className="text-base" />
             Search Videos
           </button>
           <button
@@ -237,10 +321,11 @@ const SearchMusic = () => {
               setMode("link");
               setSearchError("");
             }}
-            className={`py-1.5 rounded ${
+            className={`py-1.5 rounded flex items-center justify-center gap-1.5 ${
               mode === "link" ? "bg-cta text-primary" : "text-neutral-300"
             }`}
           >
+            <BiLink className="text-base" />
             Paste Link
           </button>
         </div>
@@ -273,7 +358,7 @@ const SearchMusic = () => {
                 setLink(val.trimStart());
               }}
               value={link}
-              placeholder="Paste YouTube, Vimeo or video link"
+              placeholder="Paste video, playlist, Drive, or Vimeo link"
               type="text"
               className="mb-2"
             />
@@ -282,8 +367,12 @@ const SearchMusic = () => {
               className="w-full flex items-center justify-center gap-2 font-semibold sm:text-lg text-cta py-2"
               disabled={loading}
             >
-              <BiLink className="text-xl" />
-              Load Link
+              {loading ? (
+                <Spinner className="w-5 h-5" />
+              ) : (
+                <BiLink className="text-xl" />
+              )}
+              {loading ? "Loading..." : "Load Link"}
             </button>
           </form>
         )}
@@ -300,11 +389,6 @@ const SearchMusic = () => {
         ref={scrollRef}
         className="overflow-y-auto overflow-x-hidden px-5 pb-5"
       >
-        {mode === "link" && loading && !preview && (
-          <div className="flex justify-center py-6">
-            <Spinner className="w-8 h-8" />
-          </div>
-        )}
         {preview && (
           <div className="mt-4 border border-neutral-700 rounded overflow-hidden">
             {thumbnail ? (
@@ -323,11 +407,7 @@ const SearchMusic = () => {
                 {decodeHtml(preview.title)}
               </p>
               <p className="text-xs text-neutral-400 mt-1 uppercase tracking-wide">
-                {preview.provider === "youtube"
-                  ? "YouTube"
-                  : preview.provider === "vimeo"
-                  ? "Vimeo"
-                  : "Direct video"}
+                {providerLabel(preview.provider)}
               </p>
               {error && (
                 <p className="text-sm text-red-400 mt-2 leading-relaxed">
@@ -365,6 +445,7 @@ const SearchMusic = () => {
                         type="button"
                         onClick={handleQueue}
                         title="Add to queue"
+                        aria-label="Add to queue"
                         className="px-2 text-2xl"
                       >
                         <BiSolidAddToQueue />
@@ -376,7 +457,51 @@ const SearchMusic = () => {
             </div>
           </div>
         )}
-        {mode === "search" && results.length > 0 && (
+
+        {mode === "link" && playlist && (
+          <div className="mt-4 border border-neutral-700 rounded p-3">
+            <p className="text-xs uppercase tracking-wide text-cta font-semibold">
+              Playlist
+            </p>
+            <p className="font-semibold line-clamp-2 mt-1">
+              {decodeHtml(playlist.title)}
+            </p>
+            <p className="text-xs text-neutral-400 mt-1">
+              {playlist.videos.length} videos
+            </p>
+            {role === "member" ? (
+              <p className="text-xs text-neutral-400 mt-3">
+                Tap a video below to select it, then request it in chat.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={handlePlayPlaylistFirst}
+                  className="flex-1 flex items-center justify-center gap-1.5 bg-cta text-primary rounded py-2 px-3 text-sm font-semibold"
+                >
+                  <BiPlay />
+                  Play first
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddPlaylistToQueue}
+                  disabled={playlistAdding}
+                  className="flex-1 flex items-center justify-center gap-1.5 bg-neutral-700 hover:bg-neutral-600 rounded py-2 px-3 text-sm font-semibold"
+                >
+                  {playlistAdding ? (
+                    <Spinner className="w-4 h-4" />
+                  ) : (
+                    <BiSolidAddToQueue />
+                  )}
+                  {playlistAdding ? "Adding..." : "Add all"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {showVideoList && (
           <div className="mt-4 space-y-2">
             {results.map((video) => {
               const selected = preview?.track_id === video.videoId;

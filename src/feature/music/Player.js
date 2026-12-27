@@ -30,6 +30,7 @@ const Player = () => {
   const provider = getStreamProvider(trackId, track?.metadata);
   const isYouTube = provider === "youtube";
   const isVimeo = provider === "vimeo";
+  const isDrive = provider === "gdrive";
   const vimeoId = isVimeo ? parseVimeoId(trackId) : null;
 
   const userMembership = Object.values(members).find(
@@ -277,7 +278,7 @@ const Player = () => {
       postVimeo(is_playing ? "play" : "pause");
       return;
     }
-    if (isYouTube) return;
+    if (isYouTube || isDrive) return;
     const video = videoRef.current;
     if (!video) return;
     if (!is_playing) {
@@ -286,7 +287,7 @@ const Player = () => {
       video.play().catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [is_playing, isYouTube, isVimeo, trackId]);
+  }, [is_playing, isYouTube, isVimeo, isDrive, trackId]);
 
   useEffect(() => {
     if (isVimeo) {
@@ -294,7 +295,7 @@ const Player = () => {
       vimeoTime.current = position || 0;
       return;
     }
-    if (!player.current) return;
+    if (!player.current || isDrive) return;
     try {
       if (isYouTube) {
         if (!player.current?.h || !player.current?.g) return;
@@ -307,7 +308,7 @@ const Player = () => {
       console.error(error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [position]);
+  }, [position, isDrive]);
 
   return (
     <div className="min-h-[220px] bg-neutral-900">
@@ -343,7 +344,17 @@ const Player = () => {
           title={track?.metadata?.title || "Vimeo video"}
         />
       )}
-      {trackId && !isYouTube && !isVimeo && (
+      {trackId && isDrive && (
+        <iframe
+          key={trackId}
+          src={`https://drive.google.com/file/d/${trackId}/preview`}
+          className="w-full h-[220px] bg-black"
+          allow="autoplay; fullscreen; picture-in-picture"
+          allowFullScreen
+          title={track?.metadata?.title || "Google Drive video"}
+        />
+      )}
+      {trackId && !isYouTube && !isVimeo && !isDrive && (
         <video
           key={trackId}
           ref={videoRef}

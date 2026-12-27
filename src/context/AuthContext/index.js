@@ -36,6 +36,28 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(false);
   };
 
+  const logInWithGoogle = async (credential) => {
+    setIsLoading("google");
+    try {
+      const res = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ credential }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Google sign-in failed");
+      window.localStorage.setItem(STORAGE_KEY, data.userId);
+      dispatch({ type: "LOG_IN", payload: { userId: data.userId } });
+      return { success: true };
+    } catch (err) {
+      const message = err.message || "Google sign-in failed";
+      dispatch({ type: "AUTH_ERROR", payload: { code: message } });
+      return { success: false, error: message };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const logOut = async () => {
     setIsLoading(true);
     window.localStorage.removeItem(STORAGE_KEY);
@@ -50,6 +72,7 @@ export const AuthProvider = ({ children }) => {
   const value = {
     ...state,
     logInAnonymous,
+    logInWithGoogle,
     logOut,
     dismissError,
     isLoading,

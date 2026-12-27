@@ -3,5 +3,8 @@ export const FILE_TYPE_ALLOWED = [
   "image/jpg",
   "image/jpeg",
   "image/png",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
   "image/svg",
 ];

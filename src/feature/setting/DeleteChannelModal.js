@@ -7,8 +7,10 @@ const DeleteChannelModal = ({ channel }) => {
   const { deleteChannel, status } = useChannel();
   const { setModal } = useModal();
   const [error, setError] = useState("");
+  const loading = status === "loading";
 
   const handleDelete = async () => {
+    if (loading) return;
     setError("");
     const res = await deleteChannel(channel.id);
     if (res && !res.success) {
@@ -40,10 +42,10 @@ const DeleteChannelModal = ({ channel }) => {
         <Button
           type="danger"
           onClick={handleDelete}
-          disabled={status === "loading"}
+          loading={loading}
           className="bg-red-600 hover:bg-red-700 text-white font-medium"
         >
-          {status === "loading" ? "Deleting..." : "Delete Channel"}
+          {loading ? "Deleting..." : "Delete Channel"}
         </Button>
       </div>
     </div>

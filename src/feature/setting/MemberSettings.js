@@ -8,6 +8,8 @@ import { BiDotsHorizontalRounded } from "react-icons/bi";
 
 const MemberSettings = ({ userId }) => {
   const [dropdown, setDropdown] = useState(false);
+  const [loading, setLoading] = useState("");
+  const [error, setError] = useState("");
   const [element, setElement] = useState(null);
   const { userId: authUserId } = useAuth();
   const { members, changeRole, removeMember } = useMember();
@@ -26,20 +28,40 @@ const MemberSettings = ({ userId }) => {
 
   const rolesRules = { creator: 3, admin: 2, member: 1 };
 
-  const handleChangeRole = (role) => {
-    changeRole(userId, role);
-    setDropdown(false);
+  const handleChangeRole = async (role) => {
+    if (loading) return;
+    setError("");
+    setLoading(role);
+    try {
+      await changeRole(userId, role);
+      setDropdown(false);
+    } catch (err) {
+      setError(err.message || "Could not change role");
+    } finally {
+      setLoading("");
+    }
   };
 
-  const handleRemoveMember = () => {
-    removeMember(userId);
-    setDropdown(false);
+  const handleRemoveMember = async () => {
+    if (loading) return;
+    setError("");
+    setLoading("remove");
+    try {
+      await removeMember(userId);
+      setDropdown(false);
+    } catch (err) {
+      setError(err.message || "Could not remove member");
+    } finally {
+      setLoading("");
+    }
   };
 
   const promoteButton = (
     <Button
       type="primary"
       key="1"
+      loading={loading === "admin"}
+      disabled={Boolean(loading)}
       onClick={() => handleChangeRole("admin")}
       className="w-full border-t rounded-none"
     >
@@ -50,6 +72,8 @@ const MemberSettings = ({ userId }) => {
     <Button
       type="primary"
       key="2"
+      loading={loading === "member"}
+      disabled={Boolean(loading)}
       onClick={() => handleChangeRole("member")}
       className="w-full border-t rounded-none"
     >
@@ -60,6 +84,8 @@ const MemberSettings = ({ userId }) => {
     <Button
       type="primary"
       key="3"
+      loading={loading === "remove"}
+      disabled={Boolean(loading)}
       onClick={handleRemoveMember}
       className="w-full rounded-none text-red-500"
     >
@@ -69,6 +95,7 @@ const MemberSettings = ({ userId }) => {
 
   const renderedButtons = (() => {
     const buttons = [];
+    if (authUserId === userId) return buttons;
     if (rolesRules[authUserRole] > rolesRules[userRole]) {
       buttons.push(removeButton);
     }
@@ -87,19 +114,24 @@ const MemberSettings = ({ userId }) => {
   }
 
   return (
-    <div className=" ml-auto cursor-pointer relative" ref={setElement}>
+    <div className="ml-auto cursor-pointer relative" ref={setElement}>
       <button
         className="p-1 text-xl"
         type="button"
+        title="Member options"
+        aria-label="Member options"
         onClick={() => setDropdown(!dropdown)}
       >
         <BiDotsHorizontalRounded />
       </button>
       <DropDown
-        className="z-10"
+        className="z-20"
         {...{ dropdown, setDropdown }}
         dropdownRef={element}
       >
+        {error && (
+          <p className="text-xs text-red-400 px-2 py-1">{error}</p>
+        )}
         {renderedButtons}
       </DropDown>
     </div>

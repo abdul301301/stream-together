@@ -6,10 +6,13 @@ import Input from "components/Input";
 const CreateChannel = () => {
   const [channelName, setChannelName] = useState("");
   const { createChannel, status } = useChannel();
+  const loading = status === "loading";
 
   const onFormSubmit = (e) => {
     e.preventDefault();
-    createChannel(channelName.trim());
+    const name = channelName.trim();
+    if (!name || loading) return;
+    createChannel(name);
   };
 
   return (
@@ -29,8 +32,8 @@ const CreateChannel = () => {
             className="mt-1"
           />
         </div>
-        <Button type="cta" disabled={!channelName || status === "loading"}>
-          Create Channel
+        <Button type="cta" loading={loading} disabled={!channelName.trim()}>
+          {loading ? "Creating..." : "Create Channel"}
         </Button>
       </form>
     </div>

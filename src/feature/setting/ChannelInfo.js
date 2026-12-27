@@ -11,6 +11,8 @@ import DeleteChannelModal from "./DeleteChannelModal";
 
 const ChannelInfo = ({ role }) => {
   const [isEditMode, setIsEditMode] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const { userId } = useAuth();
   const { channels, selectedChannel, setSelectedChannel, updateChannelName } =
     useChannel();
@@ -19,36 +21,35 @@ const ChannelInfo = ({ role }) => {
   const { setModal } = useModal();
   const channel = channels[selectedChannel];
   const [channelName, setChannelName] = useState(channel?.name || "");
+  const canManage = role === "creator" || role === "admin";
 
   const leaveChannel = async () => {
-    await removeMember(userId);
-    setSelectedChannel("");
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await removeMember(userId);
+      setSelectedChannel("");
+    } finally {
+      setLeaving(false);
+    }
   };
 
   const handleUpdateChannelName = async () => {
-    await updateChannelName(channelName);
-    setIsEditMode(false);
+    const name = channelName.trim();
+    if (!name || saving) return;
+    setSaving(true);
+    try {
+      await updateChannelName(name);
+      setIsEditMode(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   useEffect(() => {
     setIsEditMode(false);
     setChannelName(channel?.name || "");
   }, [selectedChannel, channel?.name]);
-
-  const deleteButton = (
-    <Button
-      type="danger"
-      onClick={() => setModal(<DeleteChannelModal channel={channel} />)}
-      className="w-full"
-    >
-      Delete Channel
-    </Button>
-  );
-  const leaveButton = (
-    <Button type="danger" onClick={leaveChannel} className="w-full">
-      Leave Channel
-    </Button>
-  );
 
   return (
     <div className="mt-2">
@@ -70,23 +71,46 @@ const ChannelInfo = ({ role }) => {
               <Button
                 type="cta"
                 className="text-base"
+                loading={saving}
+                disabled={!channelName.trim() || saving}
                 onClick={handleUpdateChannelName}
               >
-                submit
+                {saving ? "Saving..." : "Save"}
               </Button>
             </div>
           ) : (
             <>
-              <p>{channel?.name}</p>
-              {role !== "member" && (
-                <button type="button" onClick={() => setIsEditMode(true)}>
+              <p className="truncate">{channel?.name}</p>
+              {canManage && (
+                <button
+                  type="button"
+                  title="Edit channel name"
+                  onClick={() => setIsEditMode(true)}
+                >
                   <BiSolidPencil className="text-sm text-cta mt-1" />
                 </button>
               )}
             </>
           )}
         </div>
-        {role === "creator" ? deleteButton : leaveButton}
+        {canManage ? (
+          <Button
+            type="danger"
+            onClick={() => setModal(<DeleteChannelModal channel={channel} />)}
+            className="w-full"
+          >
+            Delete Channel
+          </Button>
+        ) : (
+          <Button
+            type="danger"
+            onClick={leaveChannel}
+            loading={leaving}
+            className="w-full"
+          >
+            {leaving ? "Leaving..." : "Leave Channel"}
+          </Button>
+        )}
       </div>
     </div>
   );

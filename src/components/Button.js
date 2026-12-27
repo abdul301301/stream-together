@@ -1,7 +1,14 @@
 import React from "react";
 import { overrideTailwindClasses } from "tailwind-override";
 
-const Button = ({ type, className, children, disabled, onClick }) => {
+const Button = ({
+  type,
+  className,
+  children,
+  disabled,
+  loading = false,
+  onClick,
+}) => {
   const defaultClasses = "rounded-lg py-2 px-4 disabled:opacity-50";
 
   const buttonStyle = () => {
@@ -24,11 +31,18 @@ const Button = ({ type, className, children, disabled, onClick }) => {
 
   return (
     <button
-      {...{ onClick, disabled }}
+      {...{ onClick }}
+      disabled={disabled || loading}
       className={overrideTailwindClasses(
         `${defaultClasses} ${buttonStyle()} ${className}`
       )}
     >
+      {loading && (
+        <span
+          className="inline-block w-4 h-4 mr-2 align-[-2px] border-2 border-current border-t-transparent rounded-full animate-spin"
+          aria-hidden="true"
+        />
+      )}
       {children}
     </button>
   );

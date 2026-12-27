@@ -227,7 +227,16 @@ export const updateChannelPlayback = async (channelId, fields) => {
   await run(`UPDATE channels SET ${sets.join(", ")} WHERE id = ?`, args);
 };
 
-export const deleteChannel = async (channelId) => {
+export const deleteChannel = async (channelId, userId = null) => {
+  if (userId) {
+    const member = await get(
+      "SELECT role FROM members WHERE channel_id = ? AND user_id = ?",
+      [channelId, userId]
+    );
+    if (!member || !["creator", "admin"].includes(member.role)) {
+      throw new Error("Only channel admins can delete this channel");
+    }
+  }
   await run(
     "DELETE FROM message_reactions WHERE message_id IN (SELECT id FROM messages WHERE channel_id = ?)",
     [channelId]
@@ -317,7 +326,7 @@ export const addMember = async ({ username, channelId, actorId }) => {
     return "User is already a member";
   }
   await run(
-    "INSERT INTO members (created_at, user_id, channel_id, role) VALUES (?, ?, ?, 'admin')",
+    "INSERT INTO members (created_at, user_id, channel_id, role) VALUES (?, ?, ?, 'member')",
     [now(), user.id, channelId]
   );
   return "Member added successfully";
@@ -336,7 +345,7 @@ export const addMemberWithInvite = async ({ link, userId }) => {
   );
   if (!existing) {
     await run(
-      "INSERT INTO members (created_at, user_id, channel_id, role) VALUES (?, ?, ?, 'admin')",
+      "INSERT INTO members (created_at, user_id, channel_id, role) VALUES (?, ?, ?, 'member')",
       [now(), userId, invite.channel_id]
     );
   }
@@ -344,7 +353,16 @@ export const addMemberWithInvite = async ({ link, userId }) => {
   return { channels: channel, channel_invites: [invite] };
 };
 
-export const changeMemberRole = async ({ userId, role, channelId }) => {
+export const changeMemberRole = async ({ userId, role, channelId, actorId }) => {
+  if (actorId) {
+    const actor = await get(
+      "SELECT role FROM members WHERE channel_id = ? AND user_id = ?",
+      [channelId, actorId]
+    );
+    if (!actor || actor.role !== "creator") {
+      throw new Error("Only the channel creator can change roles");
+    }
+  }
   await run("UPDATE members SET role = ? WHERE user_id = ? AND channel_id = ?", [
     role,
     userId,
@@ -352,7 +370,23 @@ export const changeMemberRole = async ({ userId, role, channelId }) => {
   ]);
 };
 
-export const removeMember = async ({ userId, channelId }) => {
+export const removeMember = async ({ userId, channelId, actorId }) => {
+  if (actorId && actorId !== userId) {
+    const actor = await get(
+      "SELECT role FROM members WHERE channel_id = ? AND user_id = ?",
+      [channelId, actorId]
+    );
+    const target = await get(
+      "SELECT role FROM members WHERE channel_id = ? AND user_id = ?",
+      [channelId, userId]
+    );
+    if (!actor || !["creator", "admin"].includes(actor.role)) {
+      throw new Error("Only channel admins can remove members");
+    }
+    if (actor.role === "admin" && target?.role !== "member") {
+      throw new Error("Admins can only remove members");
+    }
+  }
   await run("DELETE FROM members WHERE user_id = ? AND channel_id = ?", [
     userId,
     channelId,

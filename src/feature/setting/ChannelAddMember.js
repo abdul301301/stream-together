@@ -10,8 +10,11 @@ const ChannelAddMember = ({ className = "" }) => {
   const { status } = useChannel();
   const { addMember } = useMember();
 
+  const loading = status === "loading";
+
   const onSubmitForm = async (event) => {
     event.preventDefault();
+    if (!username || loading) return;
     await addMember(username);
     setUsername("");
   };
@@ -38,10 +41,11 @@ const ChannelAddMember = ({ className = "" }) => {
         </div>
         <Button
           type="cta"
-          disabled={status === "loading"}
+          loading={loading}
+          disabled={!username || loading}
           className="w-full my-3.5"
         >
-          Add Member
+          {loading ? "Adding..." : "Add Member"}
         </Button>
       </form>
     </div>

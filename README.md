@@ -12,18 +12,19 @@
 ## Features
 
 - Built with Next.js App Router (Next.js 16) and React 19
-- Search YouTube videos right in the app and add results to the queue
-- "Load more videos" button to get more search results
-- Group channels with invite links and roles (creator, admin, member)
-- WhatsApp-style chat bubbles, replies, and delete message for everyone
-- Emoji reactions on messages (tap to react, synced for the whole group)
-- Emoji picker in the message bar to send emojis
-- Image attachments in chat with drag, paste, and file picker
-- Synced playback of YouTube, Vimeo, and direct video links
-- Queue with drag-to-reorder and "Up Next" list
-- Add a stream by searching or by pasting a link (no YouTube API key needed)
+- Landing page with hero, features, how it works, FAQ, and start buttons
+- Search YouTube videos inside the app and press "Load more videos" for more
+- Paste YouTube playlist links to play the first video or add the whole playlist to the queue
+- Support for YouTube, Vimeo, Google Drive video links, and direct video files
+- WhatsApp-style chat: replies, reactions, emoji picker, emoji sender, file and image sharing, and delete own message
+- "Paste a link" in chat shows a small video preview before you send it
+- Group channels with private invite links and roles (creator, admin, member)
+- 3-dot channel menu and right-click menu for edit, search, delete, and leave options
+- Admin controls: creator can promote or demote admins; creator and admins can edit or delete the channel; members can only leave
+- Mini loaders on buttons while actions are running
+- Shared queue with drag-to-reorder and "Up Next" list
 - Presence indicator (who is watching or listening)
-- Local anonymous accounts (no external auth service)
+- Guest access and optional Google sign-in
 
 ## Tech Stack
 
@@ -67,7 +68,7 @@
    ```env
    NEXT_PUBLIC_TURSO_DATABASE_URL = libsql://your-database-org.region.turso.io
    NEXT_PUBLIC_TURSO_AUTH_TOKEN = your-turso-auth-token
-   NEXT_PUBLIC_SENTRY_DSN =
+   NEXT_PUBLIC_GOOGLE_CLIENT_ID =
    NEXT_PUBLIC_BASE_URL = http://localhost:3000
    ```
 
@@ -81,7 +82,24 @@
 
 Do not commit `.env`. It is already listed in `.gitignore`.
 
-Sentry is optional. If `NEXT_PUBLIC_SENTRY_DSN` is empty, Sentry stays off.
+## Google Sign-In (Optional)
+
+The app works with guest access without any Google setup. To turn on **Continue with Google**:
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/apis/credentials).
+2. Create an OAuth client ID of type **Web application**.
+3. Add your site to **Authorized JavaScript origins**. For local use, add `http://localhost:3000`. Add your production URL too.
+4. Copy the Client ID into `.env`:
+
+   ```env
+   NEXT_PUBLIC_GOOGLE_CLIENT_ID = your-client-id.apps.googleusercontent.com
+   ```
+
+5. Restart the app.
+
+Google sign-in only verifies who you are. Your channels, messages, files, and queue data are stored in your Turso database, not in your Gmail account. Users who sign in with Google get a stable user id based on their Google account.
+
+If `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is empty, the Google button shows a small setup note.
 
 ## Scripts
 
@@ -95,19 +113,21 @@ Sentry is optional. If `NEXT_PUBLIC_SENTRY_DSN` is empty, Sentry stays off.
 
 ```text
 app/
-  layout.js            Root layout, metadata, and global CSS
-  page.js              Client entry page (loads the app)
-  api/search/route.js  Server route for YouTube video search
+  layout.js                  Root layout, metadata, and global CSS
+  page.js                    Client entry page (loads the app)
+  api/search/route.js        YouTube video search server route
+  api/playlist/route.js      YouTube playlist server route
+  api/auth/google/route.js   Google sign-in check and user setup
 src/
-  components/          Shared UI components
-  context/             App state providers (auth, channels, chat, tracks)
-  db/                  Turso client and database functions
-  feature/             Chat, player, settings, and queue features
-  helpers/             Link parsing and small helpers
-  hooks/               Custom React hooks
-  screens/             Landing, sign-up, and home screens
-public/                Icons, logo, manifest, and robots.txt
-schema.sql             SQLite schema for Turso
+  components/                Shared UI components
+  context/                   App state providers (auth, channels, chat, tracks)
+  db/                        Turso client and database functions
+  feature/                   Chat, player, settings, and queue features
+  helpers/                   Link parsing and small helpers
+  hooks/                     Custom React hooks
+  screens/                   Landing, sign-up, and home screens
+public/                      Icons, logo, manifest, and robots.txt
+schema.sql                   SQLite schema for Turso
 ```
 
 ## Database Schema
@@ -119,21 +139,22 @@ Main tables:
 - `users` – profile name, username, avatar
 - `channels` – channel name and current playback state
 - `members` – user membership and role in a channel
-- `messages` – text, track, and image messages (with delete flag)
+- `messages` – text, track, image, and file messages (with delete flag)
 - `message_reactions` – emoji reaction per user per message
-- `attachments` – images attached to messages
+- `attachments` – images and files attached to messages
 - `channel_invites` – invite links
 - `playlists` and `tracks` – queue and track metadata
 - `presence` – who is watching/listening in a channel
 
 ## Video Search and Streaming Links
 
-Open **Add a Stream** in a channel. The **Search Videos** tab searches YouTube through the Next.js server route `/api/search`. No YouTube API key is needed. Click a result to select it, then use **Play Now**, add it to the queue, or request it in chat. Use **Load more videos** to get more results.
+Open **Add a Stream** in a channel (or press the search icon in the channel bar).
 
-The **Paste Link** tab supports:
-
-- **YouTube:** Paste a normal YouTube watch, share, Shorts, or live link. The title is read from YouTube's public oEmbed endpoint. No API key is needed.
-- **Vimeo:** Paste a Vimeo video link. The title and thumbnail are read from Vimeo's public oEmbed endpoint. No API key is needed.
+- **Search Videos:** Searches YouTube through `/api/search`. No YouTube API key is needed. Click a result, then use **Play Now**, add it to the queue, or request it in chat. Press **Load more videos** to get more results.
+- **YouTube video link:** Paste a watch, share, Shorts, or live link. The title is read from YouTube's public oEmbed endpoint.
+- **YouTube playlist link:** Paste a playlist link such as `https://youtube.com/playlist?list=...` or a YouTube Mix link. The app loads up to 50 videos. Admins and creators can press **Play first** or **Add all**. Members can select a video and request it in chat.
+- **Google Drive video link:** Paste a public Google Drive file link. The video plays in Google Drive's embedded player. Google Drive does not provide a playback control bridge, so automatic play/pause sync inside the Drive player is limited; use YouTube, Vimeo, or a direct video link for full sync.
+- **Vimeo:** Paste a Vimeo video link. The title and thumbnail are read from Vimeo's public oEmbed endpoint.
 - **Direct video:** Paste a link that ends in `.mp4`, `.webm`, `.ogg`, `.ogv`, `.mov`, or `.m4v`. The file name becomes the title.
 
 ### When a YouTube video asks to sign in
@@ -144,10 +165,25 @@ Some YouTube videos block embedding or need a sign-in (age restricted, region lo
 - Prefer embeddable videos (official audio, lyric videos, and normal videos with embedding enabled).
 - YouTube links that are embeddable work without any login.
 
+## Channel Roles and Permissions
+
+New members join with the **member** role. The creator can promote a member to admin from channel settings.
+
+- **Creator:** Edit the channel name, open invite and add-member tools, promote or demote admins, remove members, delete the channel. The creator cannot be removed.
+- **Admin:** Edit the channel name, invite and add members, remove regular members, delete the channel, play and control the stream.
+- **Member:** Chat, react, share files and images, request videos in chat, and leave the channel. Members cannot edit or delete the channel, or change roles.
+
+Open the 3-dot menu in the channel bar (or right-click the channel bar) to find search, edit/info, delete, and leave options.
+
+## Chat Files
+
+Press the paperclip button to share images, or press the file button to share any file up to 5 MB. Files are stored with the message and can be downloaded by channel members. Dropping files onto the chat also works.
+
 ## Deployment
 
 - The easiest option is [Vercel](https://vercel.com/new): import the repository and add the environment variables from `.env`.
 - Set `NEXT_PUBLIC_BASE_URL` to your public site URL so invite links, metadata, and the player origin are correct.
+- Add `NEXT_PUBLIC_GOOGLE_CLIENT_ID` if you want Google sign-in. Add your production URL to Google OAuth origins.
 - For any Node.js host, run `npm run build` and then `npm run start`.
 - The Turso token is used from the browser, so it is visible in the frontend code. For a public app, add a small backend between the browser and Turso later to keep the token private.
 

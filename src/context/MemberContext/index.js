@@ -81,12 +81,21 @@ export const MemberProvider = ({ children }) => {
     }
   };
 
-  const changeRole = async (userId, role) => {
-    await changeMemberRole({ userId, role, channelId: selectedChannel });
+  const changeRole = async (targetUserId, role) => {
+    await changeMemberRole({
+      userId: targetUserId,
+      role,
+      channelId: selectedChannel,
+      actorId: userId,
+    });
   };
 
-  const removeMember = async (userId) => {
-    await dbRemoveMember({ userId, channelId: selectedChannel });
+  const removeMember = async (targetUserId) => {
+    await dbRemoveMember({
+      userId: targetUserId,
+      channelId: selectedChannel,
+      actorId: userId,
+    });
   };
 
   const fetchUsersMember = async () => {

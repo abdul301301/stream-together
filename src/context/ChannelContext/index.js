@@ -78,7 +78,7 @@ export const ChannelProvider = ({ children }) => {
   const deleteChannel = async (channelId) => {
     setStatus("loading");
     try {
-      await dbDeleteChannel(channelId);
+      await dbDeleteChannel(channelId, userId);
       dispatch({ type: "DELETE_CHANNEL", payload: channelId });
       setSelectedChannel("");
       setModal(null);

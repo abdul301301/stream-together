@@ -10,6 +10,7 @@ import ChannelMessageReply from "./ChannelMessageReply";
 import { Avatar } from "components/Avatar";
 import {
   BiCheckDouble,
+  BiFile,
   BiPlay,
   BiSmile,
   BiSolidTime,
@@ -111,6 +112,56 @@ const ChannelMessage = ({ message }) => {
             ))}
           </div>
           {content?.body && <p className="whitespace-pre-wrap break-words">{content.body}</p>}
+        </div>
+      );
+    } else if (message_type === "file" && !message.is_deleted) {
+      const fileInfo = content?.files || [];
+      return (
+        <div className="max-w-[15rem] space-y-2">
+          {attachments.map((file, index) => {
+            const info = fileInfo[index] || {};
+            const name = info.name || file.name || `File ${index + 1}`;
+            const size = info.size || file.size;
+            const sizeLabel = size
+              ? `${Math.max(1, Math.round(size / 1024))} KB`
+              : "";
+            const card = (
+              <>
+                <span className="w-9 h-9 rounded bg-black/30 flex items-center justify-center text-xl shrink-0">
+                  <BiFile />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm truncate">{name}</span>
+                  {sizeLabel && (
+                    <span className="block text-[11px] text-neutral-400">
+                      {sizeLabel}
+                    </span>
+                  )}
+                </span>
+              </>
+            );
+            return file.url ? (
+              <a
+                key={file.id || `${name}-${index}`}
+                href={file.url}
+                download={name}
+                title={`Download ${name}`}
+                className="flex items-center gap-2 bg-black/25 hover:bg-black/40 rounded p-2"
+              >
+                {card}
+              </a>
+            ) : (
+              <div
+                key={`${name}-${index}`}
+                className="flex items-center gap-2 bg-black/25 rounded p-2"
+              >
+                {card}
+              </div>
+            );
+          })}
+          {content?.body && (
+            <p className="whitespace-pre-wrap break-words">{content.body}</p>
+          )}
         </div>
       );
     }

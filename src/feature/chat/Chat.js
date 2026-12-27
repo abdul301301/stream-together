@@ -4,7 +4,7 @@ import ChannelConversation from "./ChannelConversation";
 import ChannelMessageInput from "./ChannelMessageInput";
 import DropZone from "components/DropZone";
 import useMessage from "context/MessageContext";
-import { filterImageFiles } from "helpers";
+import { filterAnyFiles } from "helpers";
 import useMember from "context/MemberContext";
 import useChannel from "context/ChannelContext";
 import ChannelAddMember from "feature/setting/ChannelAddMember";
@@ -25,8 +25,16 @@ const Chat = ({ loading }) => {
   );
 
   const onDropFiles = (files) => {
-    const allowedFiles = files.filter(filterImageFiles);
-    setAttachments(allowedFiles);
+    const allowedFiles = files.filter(filterAnyFiles);
+    setAttachments((prev) => {
+      const keys = new Set(prev.map((file) => `${file.name}-${file.size}`));
+      return [
+        ...prev,
+        ...allowedFiles.filter(
+          (file) => !keys.has(`${file.name}-${file.size}`)
+        ),
+      ];
+    });
   };
 
   const handleAddMember = () => {

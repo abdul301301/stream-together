@@ -27,6 +27,10 @@ export default function ChannelMessageReply({
     ? decodeHtml(replied_message.content.title)
     : replied_message.message_type === "image"
     ? replied_message.content.body || "Photo"
+    : replied_message.message_type === "file"
+    ? replied_message.content.body ||
+      replied_message.content.files?.[0]?.name ||
+      "File"
     : null;
 
   return (

@@ -1,20 +1,31 @@
 import React, { useState, useRef } from "react";
 import Button from "components/Button";
 import useMessage from "context/MessageContext";
-import { filterImageFiles, isMobileDevice } from "helpers";
+import {
+  filterAnyFiles,
+  filterImageFiles,
+  isMobileDevice,
+  parseStreamLink,
+} from "helpers";
 import ChannelMessageInputReply from "./ChannelMessageInputReply";
 import ChannelMessageInputAttachments from "./ChannelMessageInputAttachments";
 import ChannelMessageInputVideo from "./ChannelMessageInputVideo";
 import EmojiPicker from "./EmojiPicker";
-import { parseStreamLink } from "helpers";
 import { useDebouncedCallback } from "use-debounce";
-import { BiPaperclip, BiSmile, BiSolidPaperPlane } from "react-icons/bi";
+import {
+  BiFile,
+  BiPaperclip,
+  BiSmile,
+  BiSolidPaperPlane,
+} from "react-icons/bi";
 
 const ChannelMessageInput = () => {
   const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const formRef = useRef(null);
   const fileInputRef = useRef(null);
+  const anyFileInputRef = useRef(null);
   const {
     sendMessage,
     setReply,
@@ -25,22 +36,58 @@ const ChannelMessageInput = () => {
     messageInputRef,
   } = useMessage();
 
-  const onSubmitForm = (e) => {
-    e.preventDefault();
-    messageInputRef.current.focus();
-    const trimedMessage = message.trim();
-
-    if (trimedMessage || attachments.length || track) {
-      sendMessage(
-        track || { body: trimedMessage },
-        track ? "track" : attachments.length ? "image" : "text",
-        attachments
+  const addFiles = (files) => {
+    if (!files.length) return;
+    setAttachments((prev) => {
+      const keys = new Set(prev.map((file) => `${file.name}-${file.size}`));
+      const next = files.filter(
+        (file) => !keys.has(`${file.name}-${file.size}`)
       );
-      setMessage("");
-      setReply(null);
-      setAttachments([]);
-      setTrack(null);
-      setShowEmojiPicker(false);
+      return [...prev, ...next];
+    });
+  };
+
+  const onSubmitForm = async (e) => {
+    e.preventDefault();
+    if (sending) return;
+    messageInputRef.current?.focus();
+    const trimmedMessage = message.trim();
+
+    if (trimmedMessage || attachments.length || track) {
+      setSending(true);
+      try {
+        let contentType = "text";
+        let content = { body: trimmedMessage };
+        if (track) {
+          contentType = "track";
+          content = track;
+        } else if (attachments.length) {
+          const allImages = attachments.every((file) =>
+            file.type?.startsWith("image/")
+          );
+          contentType = allImages ? "image" : "file";
+          if (!allImages) {
+            content = {
+              body: trimmedMessage,
+              files: attachments.map((file) => ({
+                name: file.name,
+                type: file.type,
+                size: file.size,
+              })),
+            };
+          }
+        }
+        await sendMessage(content, contentType, attachments);
+        setMessage("");
+        setReply(null);
+        setAttachments([]);
+        setTrack(null);
+        setShowEmojiPicker(false);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        if (anyFileInputRef.current) anyFileInputRef.current.value = "";
+      } finally {
+        setSending(false);
+      }
     }
   };
 
@@ -73,38 +120,47 @@ const ChannelMessageInput = () => {
   };
 
   const onChangeFileInput = (e) => {
-    const files = Array.from(e.target.files).filter(filterImageFiles);
-    setAttachments(files);
+    const files = Array.from(e.target.files || []).filter(filterImageFiles);
+    addFiles(files);
+    e.target.value = "";
+  };
+
+  const onChangeAnyFileInput = (e) => {
+    const files = Array.from(e.target.files || []).filter(filterAnyFiles);
+    addFiles(files);
+    e.target.value = "";
   };
 
   const onPasteMessageInput = (e) => {
-    const files = Array.from(e.clipboardData.files).filter(filterImageFiles);
-    setAttachments(files);
+    const files = Array.from(e.clipboardData.files || []).filter(filterAnyFiles);
+    addFiles(files);
   };
 
   const handleChangeMessageInput = (e) => {
-    const message = e.target.value.trimStart();
-    setMessage(message);
-
-    handleVideoUrl(message);
+    const value = e.target.value.trimStart();
+    setMessage(value);
+    handleVideoUrl(value);
   };
 
   const handleVideoUrl = useDebouncedCallback(async (msg) => {
     const value = msg.trim();
-    const youtubeRegex =
-      /(?:youtube(?:-nocookie)?\.com|youtu\.be)/i;
-    const directVideoRegex = /https?:\/\/\S+\.(?:mp4|webm|ogg|ogv|mov|m4v)(?:\?\S*)?/i;
-    const directMatch = value.match(directVideoRegex);
-
-    if (!youtubeRegex.test(value) && !directMatch) {
+    const urlMatch = value.match(/https?:\/\/[^\s]+/i);
+    if (!urlMatch) {
+      setTrack(null);
+      return;
+    }
+    const url = urlMatch[0];
+    const supported =
+      /(?:youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com|drive\.google\.com|\.(?:mp4|webm|ogg|ogv|mov|m4v)(?:\?|$))/i.test(
+        url
+      );
+    if (!supported) {
       setTrack(null);
       return;
     }
     try {
-      const parsed = await parseStreamLink(
-        youtubeRegex.test(value) ? value : directMatch[0]
-      );
-      setTrack(parsed);
+      const parsed = await parseStreamLink(url);
+      setTrack(parsed?.track_id ? parsed : null);
     } catch (error) {
       setTrack(null);
     }
@@ -132,11 +188,18 @@ const ChannelMessageInput = () => {
         <div className="flex-grow">
           <input
             onChange={onChangeFileInput}
-            accept="image/jpeg, image/jpg, image/png, image/gif"
+            accept="image/*"
             multiple
             type="file"
             className="hidden"
             ref={fileInputRef}
+          />
+          <input
+            onChange={onChangeAnyFileInput}
+            multiple
+            type="file"
+            className="hidden"
+            ref={anyFileInputRef}
           />
           <div className="flex items-end gap-2 w-full bg-[#202c33] rounded-2xl p-2 pr-3">
             <div className="grid w-full">
@@ -169,15 +232,27 @@ const ChannelMessageInput = () => {
             <button
               type="button"
               className="text-lg self-stretch -rotate-45"
-              onClick={() => fileInputRef.current.click()}
+              onClick={() => fileInputRef.current?.click()}
+              title="Share image"
+              aria-label="Share image"
             >
               <BiPaperclip />
+            </button>
+            <button
+              type="button"
+              className="text-xl self-stretch px-0.5"
+              onClick={() => anyFileInputRef.current?.click()}
+              title="Share file"
+              aria-label="Share file"
+            >
+              <BiFile />
             </button>
           </div>
         </div>
         <Button
           type="cta"
-          disabled={!(message || attachments.length || track)}
+          loading={sending}
+          disabled={!(message.trim() || attachments.length || track) || sending}
           className="ml-2 text-xl self-stretch"
         >
           <BiSolidPaperPlane />

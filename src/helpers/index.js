@@ -3,6 +3,8 @@ import { FILE_SIZE_LIMIT, FILE_TYPE_ALLOWED } from "./constants";
 export const filterImageFiles = (file) =>
   file.size <= FILE_SIZE_LIMIT && FILE_TYPE_ALLOWED.includes(file.type);
 
+export const filterAnyFiles = (file) => file.size <= FILE_SIZE_LIMIT;
+
 export const isMobileDevice = (userAgent) => {
   const mobileRegex =
     /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
@@ -23,6 +25,37 @@ const parseYouTubeId = (input) => {
     /(?:youtube(?:-nocookie)?\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=|shorts\/|live\/)|youtu\.be\/)([^"&?/\s]{11})/i;
   const match = String(input).match(regex);
   return match ? match[1] : null;
+};
+
+const parseDriveId = (input) => {
+  if (!input) return null;
+  const value = String(input);
+  const patterns = [
+    /drive\.google\.com\/file\/d\/([^/?#&]+)/i,
+    /drive\.google\.com\/open\?(?:[^#]*&)?id=([^&#]+)/i,
+    /drive\.google\.com\/uc\?(?:[^#]*&)?id=([^&#]+)/i,
+  ];
+  for (const pattern of patterns) {
+    const match = value.match(pattern);
+    if (match) return match[1];
+  }
+  return null;
+};
+
+export const parseYouTubePlaylistId = (input) => {
+  try {
+    const url = new URL(String(input || "").trim());
+    if (!/(^|\.)youtube\.com$|youtu\.be$/i.test(url.hostname)) return null;
+    const list = url.searchParams.get("list");
+    if (!list) return null;
+    if (/\/playlist/i.test(url.pathname)) return list;
+    if (!url.searchParams.get("v") && !/youtu\.be$/i.test(url.hostname)) {
+      return list;
+    }
+    return null;
+  } catch (error) {
+    return null;
+  }
 };
 
 export const parseVimeoId = (input) => {
@@ -52,6 +85,9 @@ export const getStreamThumbnail = (trackId, metadata) => {
     const id = parseYouTubeId(trackId) || trackId;
     return `https://img.youtube.com/vi/${id}/default.jpg`;
   }
+  if (provider === "gdrive") {
+    return `https://drive.google.com/thumbnail?id=${trackId}&sz=w640`;
+  }
   return null;
 };
 
@@ -66,6 +102,12 @@ const isVideoFileUrl = (url) =>
 export const parseStreamLink = async (input) => {
   const value = (input || "").trim();
   if (!value) throw new Error("Paste a link first");
+
+  if (parseYouTubePlaylistId(value)) {
+    throw new Error(
+      "Playlist links are loaded in Add a Stream. Paste the playlist link there."
+    );
+  }
 
   const youtubeId = parseYouTubeId(value);
   if (youtubeId) {
@@ -119,6 +161,17 @@ export const parseStreamLink = async (input) => {
     };
   }
 
+  const driveId = parseDriveId(value);
+  if (driveId) {
+    return {
+      track_id: driveId,
+      provider: "gdrive",
+      title: "Google Drive video",
+      thumbnail: `https://drive.google.com/thumbnail?id=${driveId}&sz=w640`,
+      url: value,
+    };
+  }
+
   let parsedUrl;
   try {
     parsedUrl = new URL(value);
@@ -130,7 +183,7 @@ export const parseStreamLink = async (input) => {
   }
   if (!isVideoFileUrl(parsedUrl)) {
     throw new Error(
-      "Unsupported link. Use a YouTube link, a Vimeo link, or a direct video link (.mp4, .webm, .ogg)."
+      "Unsupported link. Use a YouTube, Vimeo, or Google Drive link, or a direct video link (.mp4, .webm, .ogg)."
     );
   }
   const filename = decodeURIComponent(
