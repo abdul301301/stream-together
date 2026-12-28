@@ -33,7 +33,6 @@ export const AuthProvider = ({ children }: any) => {
     const userId = uuidv4();
     window.localStorage.setItem(STORAGE_KEY, userId);
     dispatch({ type: "LOG_IN", payload: { userId } });
-    setIsLoading(false);
   };
 
   const logInWithGoogle = async (credential) => {

@@ -13,7 +13,7 @@ const SignUp = lazy(() => import("screens/SignUp"));
 
 const Router = () => {
   const { modal } = useModal();
-  const { userId } = useAuth();
+  const { userId, setIsLoading } = useAuth();
   const { users, error, setError, fetchUser } = useUser();
   const errorComponent = useError(error, () => setError(""));
   const { page, setPage } = usePage();
@@ -30,8 +30,13 @@ const Router = () => {
     const authUser = users[userId];
     if (authUser) {
       Object.values<any>(authUser).length ? setPage("home") : setPage("signup");
+      setIsLoading(false);
     }
   }, [users]);
+
+  useEffect(() => {
+    if (error) setIsLoading(false);
+  }, [error]);
 
   const renderApp = () => {
     switch (page) {

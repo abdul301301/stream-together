@@ -170,7 +170,7 @@ export default function RootLayout({ children }: any) {
           }}
         />
       </head>
-      <body className="bg-primary text-secondary">
+      <body className="bg-primary text-secondary" suppressHydrationWarning>
         {children}
         <div id="modal"></div>
       </body>
