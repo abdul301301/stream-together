@@ -19,7 +19,11 @@ import {
   BiSolidTime,
   BiVideo,
 } from "react-icons/bi";
-import { decodeHtml, getStreamThumbnail } from "helpers";
+import { decodeHtml, formatMessageTime, getStreamThumbnail } from "helpers";
+import {
+  getChannelMemberColor,
+  memberColorStyle,
+} from "helpers/memberColor";
 
 const ChannelMessage = ({ message }: any) => {
   const { userId } = useAuth();
@@ -38,6 +42,18 @@ const ChannelMessage = ({ message }: any) => {
     reactions,
   } = message;
   const user = rawUser || { id: null, name: "Unknown", avatar: "" };
+  const senderColor = getChannelMemberColor(
+    members,
+    selectedChannel,
+    user.id
+  );
+  const replyAuthorColor = message.replied_message?.users?.id
+    ? getChannelMemberColor(
+        members,
+        selectedChannel,
+        message.replied_message.users.id
+      )
+    : null;
   const channel = channels[selectedChannel];
   const isListening = (channel?.presence || []).some(
     (item) => item.user_id === user.id && item.isListening
@@ -50,12 +66,7 @@ const ChannelMessage = ({ message }: any) => {
 
   const getMessageTime = () => {
     if (!created_at) return <BiSolidTime className="inline-block" />;
-    const time = new Date(created_at);
-    const hour = time.getHours().toString();
-    const minute = time.getMinutes().toString();
-    return `${hour.length === 1 ? "0" : ""}${hour}:${
-      minute.length === 1 ? "0" : ""
-    }${minute}`;
+    return formatMessageTime(created_at);
   };
 
   const messageContent = (() => {
@@ -78,7 +89,7 @@ const ChannelMessage = ({ message }: any) => {
             </div>
           )}
           <p className="mx-3">{decodeHtml(content.title)}</p>
-          {role !== "member" && (
+          {(role === "creator" || role === "admin") && (
             <button
               onClick={() =>
                 updateTrack(content.track_id, {
@@ -242,6 +253,8 @@ const ChannelMessage = ({ message }: any) => {
     <ReactionDetails
       reactions={reactions || []}
       users={users}
+      members={members}
+      channelId={selectedChannel}
       currentUserId={userId}
       onClose={() => setShowReactionDetails(false)}
       onRemove={(emoji) => {
@@ -258,13 +271,22 @@ const ChannelMessage = ({ message }: any) => {
         <div className="bg-[#005c4b] text-secondary rounded-lg rounded-tr-none p-2 ml-2 min-w-[150px] shadow">
           {message.replied_message && (
             <div className="mb-1">
-              <ChannelMessageReply message={message} />
+              <ChannelMessageReply
+                message={message}
+                color={replyAuthorColor}
+              />
             </div>
           )}
           <div className="text-secondary">{messageContent}</div>
           <p className="text-[11px] text-neutral-300/80 mt-1 -mb-1 text-right flex items-center justify-end gap-1">
-            {getMessageTime()}
-            <BiCheckDouble className="text-base text-cyan-300" />
+            {message.failed ? (
+              <span className="text-red-300">Not sent</span>
+            ) : (
+              <>
+                {getMessageTime()}
+                <BiCheckDouble className="text-base text-cyan-300" />
+              </>
+            )}
           </p>
           {reactionsRow}
         </div>
@@ -277,13 +299,26 @@ const ChannelMessage = ({ message }: any) => {
     return (
       <>
       <div className="flex items-start my-1 max-w-[90%] md:max-w-[80%]">
-        <Avatar src={user.avatar} showListening={isListening} />
+        <Avatar
+          src={user.avatar}
+          name={user.name}
+          color={senderColor}
+          showListening={isListening}
+        />
         <div className="flex items-center">
           <div className="bg-[#202c33] text-secondary rounded-lg rounded-tl-none p-2 mx-2 min-w-[200px] shadow">
-            <h6 className="text-sm font-semibold text-cta">{user.name}</h6>
+            <h6
+              className="text-sm font-semibold member-color"
+              style={memberColorStyle(senderColor)}
+            >
+              {user.name}
+            </h6>
             {message.replied_message && (
               <div className="my-1">
-                <ChannelMessageReply message={message} />
+                <ChannelMessageReply
+                  message={message}
+                  color={replyAuthorColor}
+                />
               </div>
             )}
             {messageContent}

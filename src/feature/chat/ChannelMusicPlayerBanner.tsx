@@ -37,14 +37,19 @@ export default function ChannelMusicPlayerBanner() {
 
   const handleClickPlay = (e) => {
     e.stopPropagation();
-    if (userMembership?.role !== "member") {
+    if (
+      userMembership?.role === "creator" ||
+      userMembership?.role === "admin"
+    ) {
       if (pauseStates.includes(playerState)) {
-        player.current.playVideo();
+        player.current?.playVideo?.();
       } else {
-        player.current.pauseVideo();
+        player.current?.pauseVideo?.();
       }
     } else {
-      setError("You don't have permission to control playback. Please ask admins.");
+      setError(
+        "You don't have permission to control playback. Please ask a channel creator or admin."
+      );
     }
   };
 

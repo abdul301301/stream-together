@@ -13,6 +13,11 @@ import {
   fetchUsersMember as dbFetchUsersMember,
   fetchChannelsMember as dbFetchChannelsMember,
 } from "db/api";
+import {
+  isRealtimeConfigured,
+  sendRoomEvent,
+  subscribeRoom,
+} from "helpers/realtime";
 
 const initVal = {};
 const MemberContext = createContext<any>(initVal);
@@ -67,13 +72,18 @@ export const MemberProvider = ({ children }: any) => {
   // ACTIONS
   const addMember = async (username) => {
     setStatus("loading");
+    const channelId = selectedChannel;
     try {
       const message = await dbAddMember({
         username,
-        channelId: selectedChannel,
+        channelId,
         actorId: userId,
       });
       setModal(<Alert>{message}</Alert>);
+      if (message === "Member added successfully") {
+        await fetchChannelsMember(channelId);
+        sendRoomEvent(channelId, userId, "members:update", { channelId });
+      }
     } catch (error) {
       setModal(<Alert>{error.message}</Alert>);
     } finally {
@@ -82,19 +92,36 @@ export const MemberProvider = ({ children }: any) => {
   };
 
   const changeRole = async (targetUserId, role) => {
+    const channelId = selectedChannel;
     await changeMemberRole({
       userId: targetUserId,
       role,
-      channelId: selectedChannel,
+      channelId,
       actorId: userId,
+    });
+    await fetchChannelsMember(channelId);
+    sendRoomEvent(channelId, userId, "members:update", {
+      channelId,
+      targetUserId,
+      role,
     });
   };
 
   const removeMember = async (targetUserId) => {
+    const channelId = selectedChannel;
     await dbRemoveMember({
       userId: targetUserId,
-      channelId: selectedChannel,
+      channelId,
       actorId: userId,
+    });
+    if (targetUserId !== userId) {
+      await fetchChannelsMember(channelId);
+    } else {
+      await fetchUsersMember();
+    }
+    sendRoomEvent(channelId, userId, "members:update", {
+      channelId,
+      removedUserId: targetUserId,
     });
   };
 
@@ -109,7 +136,10 @@ export const MemberProvider = ({ children }: any) => {
 
   const subscribeUsersMember = () => {
     fetchUsersMember();
-    const intervalId = setInterval(fetchUsersMember, 2000);
+    const intervalId = setInterval(
+      fetchUsersMember,
+      isRealtimeConfigured ? 8000 : 2000
+    );
     return () => clearInterval(intervalId);
   };
 
@@ -125,6 +155,7 @@ export const MemberProvider = ({ children }: any) => {
 
   const subscribeChannelsMember = (channelId) => {
     let cancelled = false;
+    let refreshTimer: any = null;
     const poll = async () => {
       try {
         const data = await dbFetchChannelsMember(channelId);
@@ -135,11 +166,39 @@ export const MemberProvider = ({ children }: any) => {
         // ignore transient errors
       }
     };
+    const scheduleRefresh = () => {
+      if (cancelled) return;
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(poll, 80);
+    };
     poll();
-    const intervalId = setInterval(poll, 2000);
+    const intervalId = setInterval(
+      poll,
+      isRealtimeConfigured ? 15000 : 2000
+    );
+    const unsubscribeRealtime =
+      isRealtimeConfigured && userId
+        ? subscribeRoom(channelId, userId, (event, payload) => {
+            if (
+              event === "members:update" ||
+              event === "__connected" ||
+              event === "channel:deleted"
+            ) {
+              scheduleRefresh();
+              if (
+                payload?.removedUserId === userId ||
+                payload?.targetUserId === userId
+              ) {
+                fetchUsersMember();
+              }
+            }
+          })
+        : () => {};
     return () => {
       cancelled = true;
       clearInterval(intervalId);
+      clearTimeout(refreshTimer);
+      unsubscribeRealtime();
     };
   };
 

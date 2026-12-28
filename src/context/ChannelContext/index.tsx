@@ -19,10 +19,18 @@ import {
   updateChannelPlayback,
   deleteChannel as dbDeleteChannel,
   playTrack as dbPlayTrack,
+  subscribeChannelState,
+  fetchTrackById,
   upsertPresence,
   removePresence,
   fetchPresence,
 } from "db/api";
+import {
+  isRealtimeConfigured,
+  sendRoomEvent,
+  setRoomPresence,
+  subscribeRoom,
+} from "helpers/realtime";
 
 const initValue = {};
 const statusInitValue = "idle";
@@ -58,13 +66,36 @@ export const ChannelProvider = ({ children }: any) => {
     }
   };
 
+  const refreshChannelState = async (channelId) => {
+    try {
+      const channel = await subscribeChannelState(channelId);
+      if (!channel) {
+        dispatch({ type: "DELETE_CHANNEL", payload: channelId });
+        setSelectedChannel((prev) =>
+          Number(prev) === Number(channelId) ? "" : prev
+        );
+        return;
+      }
+      dispatch({ type: "UPDATE_CHANNEL", payload: channel });
+      if (channel.track_id) {
+        const trackRow = await fetchTrackById(channel.track_id);
+        if (trackRow) setTracks(channelId, trackRow);
+      }
+    } catch (error) {
+      // Ignore transient refresh errors; polling and the next event will retry.
+    }
+  };
+
   const updateChannelName = async (name) => {
     setStatus("loading");
     try {
-      await dbUpdateChannelName(selectedChannel, name);
+      await dbUpdateChannelName(selectedChannel, name, userId);
       dispatch({
         type: "UPDATE_CHANNEL",
         payload: { id: selectedChannel, name },
+      });
+      sendRoomEvent(selectedChannel, userId, "channel:update", {
+        channelId: selectedChannel,
       });
     } finally {
       setStatus("idle");
@@ -82,6 +113,7 @@ export const ChannelProvider = ({ children }: any) => {
       dispatch({ type: "DELETE_CHANNEL", payload: channelId });
       setSelectedChannel("");
       setModal(null);
+      sendRoomEvent(channelId, userId, "channel:deleted", { channelId });
       return { success: true };
     } catch (err) {
       return { success: false, error: err };
@@ -101,11 +133,27 @@ export const ChannelProvider = ({ children }: any) => {
         start_at: new Date().toISOString(),
       },
     });
-    await updateChannelPlayback(selectedChannel, {
-      is_playing: true,
-      position,
-      duration,
-    });
+    try {
+      const updated = await updateChannelPlayback(
+        selectedChannel,
+        {
+          is_playing: true,
+          position,
+          duration,
+        },
+        userId
+      );
+      if (updated) {
+        dispatch({ type: "UPDATE_CHANNEL", payload: updated });
+      }
+      sendRoomEvent(selectedChannel, userId, "channel:update", {
+        channelId: selectedChannel,
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to sync playback state", error);
+      refreshChannelState(selectedChannel);
+    }
   };
 
   const pauseTrack = async (playback: any = {}) => {
@@ -119,11 +167,52 @@ export const ChannelProvider = ({ children }: any) => {
         start_at: new Date().toISOString(),
       },
     });
-    await updateChannelPlayback(selectedChannel, {
-      is_playing: false,
-      ...(playback.position !== undefined ? { position: playback.position } : {}),
-      ...(playback.duration !== undefined ? { duration: playback.duration } : {}),
+    try {
+      const updated = await updateChannelPlayback(
+        selectedChannel,
+        {
+          is_playing: false,
+          ...(playback.position !== undefined ? { position: playback.position } : {}),
+          ...(playback.duration !== undefined ? { duration: playback.duration } : {}),
+        },
+        userId
+      );
+      if (updated) {
+        dispatch({ type: "UPDATE_CHANNEL", payload: updated });
+      }
+      sendRoomEvent(selectedChannel, userId, "channel:update", {
+        channelId: selectedChannel,
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to sync playback state", error);
+      refreshChannelState(selectedChannel);
+    }
+  };
+
+  const setLoopMode = async (loopMode) => {
+    const mode = ["off", "one", "all"].includes(loopMode) ? loopMode : "off";
+    dispatch({
+      type: "UPDATE_CHANNEL",
+      payload: { id: selectedChannel, loop_mode: mode },
     });
+    try {
+      const updated = await updateChannelPlayback(
+        selectedChannel,
+        { loop_mode: mode },
+        userId
+      );
+      if (updated) {
+        dispatch({ type: "UPDATE_CHANNEL", payload: updated });
+      }
+      sendRoomEvent(selectedChannel, userId, "channel:update", {
+        channelId: selectedChannel,
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to update loop mode", error);
+      refreshChannelState(selectedChannel);
+    }
   };
 
   const updateTrack = async (trackId, metadata = {}) => {
@@ -132,14 +221,31 @@ export const ChannelProvider = ({ children }: any) => {
     const currentTrack =
       tracks[selectedChannel]?.[currentChannel?.track_id] ||
       currentChannel?.tracks;
-    await dbPlayTrack({
-      trackId,
-      metadata,
-      playlistId: playlist?.id ?? currentChannel?.playlist_id,
-      position: currentTrack?.position ?? 0,
-      channelId: selectedChannel,
-      userId,
-    });
+    try {
+      const result = await dbPlayTrack({
+        trackId,
+        metadata,
+        playlistId: playlist?.id ?? currentChannel?.playlist_id,
+        position: currentTrack?.position ?? 0,
+        channelId: selectedChannel,
+        userId,
+      });
+      if (result?.track) {
+        setTracks(selectedChannel, result.track);
+      }
+      if (result?.channel) {
+        dispatch({ type: "UPDATE_CHANNEL", payload: result.channel });
+      }
+      sendRoomEvent(selectedChannel, userId, "channel:update", {
+        channelId: selectedChannel,
+      });
+      sendRoomEvent(selectedChannel, userId, "tracks:update", {
+        channelId: selectedChannel,
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to play track", error);
+    }
   };
 
   const setChannels = (channels) => {
@@ -168,6 +274,55 @@ export const ChannelProvider = ({ children }: any) => {
 
   const subscribePresenceChannel = (channelId) => {
     let lastListening = null;
+
+    if (isRealtimeConfigured && userId) {
+      const unsubscribe = subscribeRoom(
+        channelId,
+        userId,
+        (event, payload) => {
+          if (event === "__connected" || event === "channel:update") {
+            refreshChannelState(channelId);
+            return;
+          }
+          if (
+            event === "channel:deleted" &&
+            Number(payload?.channelId) === Number(channelId)
+          ) {
+            dispatch({ type: "DELETE_CHANNEL", payload: channelId });
+            setSelectedChannel((prev) =>
+              Number(prev) === Number(channelId) ? "" : prev
+            );
+          }
+        },
+        (presence) => {
+          dispatch({
+            type: "SET_CHANNEL_PRESENCE",
+            payload: { id: channelId, presence },
+          });
+        }
+      );
+      setRoomPresence(channelId, userId, {
+        user_id: userId,
+        isListening: false,
+      });
+      channelPresence.current = {
+        track: (presenceState) => {
+          const isListening = Boolean(presenceState?.isListening);
+          lastListening = isListening;
+          setRoomPresence(channelId, userId, {
+            user_id: userId,
+            isListening,
+          });
+          return Promise.resolve();
+        },
+        unsubscribe: () => {
+          unsubscribe();
+          lastListening = null;
+        },
+      };
+      return;
+    }
+
     const updatePresence = async () => {
       try {
         const presence = await fetchPresence(channelId);
@@ -228,7 +383,9 @@ export const ChannelProvider = ({ children }: any) => {
     deleteChannel,
     playTrack,
     pauseTrack,
+    setLoopMode,
     updateTrack,
+    refreshChannelState,
     setChannels,
     fetchChannel,
     updateChannel,

@@ -9,6 +9,7 @@ import Button from "components/Button";
 import useMember from "context/MemberContext";
 import useChannel from "context/ChannelContext";
 import { BiDotsHorizontalRounded } from "react-icons/bi";
+import { getMemberColor, memberColorStyle } from "helpers/memberColor";
 
 const Sidebar = () => {
   const { setModal } = useModal();
@@ -41,10 +42,17 @@ const Sidebar = () => {
 
   return (
     <aside className="w-full sm:min-w-[200px] sm:w-1/4 sm:max-w-[400px] sm:border-neutral-700 sm:border-r flex flex-col">
-      <div className="flex items-center px-4 py-3 border-b border-neutral-700">
-        <img className="w-11" src={users[userId]?.avatar} alt="avatar" />
+      <div
+        className="flex items-center px-4 py-3 border-b border-neutral-700"
+        style={memberColorStyle(getMemberColor(userId))}
+      >
+        <img
+          className="member-avatar w-11"
+          src={users[userId]?.avatar}
+          alt="avatar"
+        />
         <p className="ml-2 font-semibold text-lg flex flex-col">
-          <span>{users[userId]?.name}</span>
+          <span className="member-color">{users[userId]?.name}</span>
           <span className="text-xs font-normal text-neutral-400">
             @{users[userId]?.username}
           </span>

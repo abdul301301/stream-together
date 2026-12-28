@@ -199,6 +199,17 @@ export const parseStreamLink = async (input) => {
   };
 };
 
+export const formatMessageTime = (value) => {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const hours24 = date.getHours();
+  const minutes = date.getMinutes();
+  const suffix = hours24 >= 12 ? "pm" : "am";
+  const hours12 = hours24 % 12 || 12;
+  return `${hours12}:${String(minutes).padStart(2, "0")} ${suffix}`;
+};
+
 export const decodeHtml = (html) => {
   if (!html) return html;
   const parser = new DOMParser();

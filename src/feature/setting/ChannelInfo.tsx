@@ -22,6 +22,7 @@ const ChannelInfo = ({ role }: any) => {
   const channel = channels[selectedChannel];
   const [channelName, setChannelName] = useState(channel?.name || "");
   const canManage = role === "creator" || role === "admin";
+  const canDelete = role === "creator";
 
   const leaveChannel = async () => {
     if (leaving) return;
@@ -93,7 +94,7 @@ const ChannelInfo = ({ role }: any) => {
             </>
           )}
         </div>
-        {canManage ? (
+        {canDelete ? (
           <Button
             type="danger"
             onClick={() => setModal(<DeleteChannelModal channel={channel} />)}

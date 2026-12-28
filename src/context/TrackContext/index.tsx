@@ -5,6 +5,11 @@ import {
   fetchTracks as dbFetchTracks,
   playNextTrack as dbPlayNextTrack,
 } from "db/api";
+import {
+  isRealtimeConfigured,
+  sendRoomEvent,
+  subscribeRoom,
+} from "helpers/realtime";
 
 const initValue = {};
 const TrackContext = createContext<any>(initValue);
@@ -32,6 +37,7 @@ export const TrackProvider = ({ children }: any) => {
 
   const subscribeTracksChannel = (playlistId, channelId) => {
     let cancelled = false;
+    let refreshTimer: any = null;
     const poll = async () => {
       try {
         const data = await dbFetchTracks({ playlistId, minPosition: 0 });
@@ -41,20 +47,61 @@ export const TrackProvider = ({ children }: any) => {
         // ignore transient polling errors
       }
     };
+    const scheduleRefresh = () => {
+      if (cancelled) return;
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(poll, 80);
+    };
     poll();
-    const intervalId = setInterval(poll, 1500);
+    const intervalId = setInterval(
+      poll,
+      isRealtimeConfigured ? 15000 : 1500
+    );
+    const unsubscribeRealtime =
+      isRealtimeConfigured && userId
+        ? subscribeRoom(channelId, userId, (event) => {
+            if (
+              event === "tracks:update" ||
+              event === "channel:update" ||
+              event === "__connected"
+            ) {
+              scheduleRefresh();
+            }
+          })
+        : () => {};
     return () => {
       cancelled = true;
       clearInterval(intervalId);
+      clearTimeout(refreshTimer);
+      unsubscribeRealtime();
     };
   };
 
-  const playNextTrack = async (selectedChannel) => {
+  const playNextTrack = async (selectedChannel, endedTrackId = null) => {
     try {
-      await dbPlayNextTrack({ channelId: selectedChannel, userId });
+      const result = await dbPlayNextTrack({
+        channelId: selectedChannel,
+        userId,
+        endedTrackId,
+      });
+      if (result?.track) {
+        setTracks(selectedChannel, result.track);
+      }
+      if (result?.changed) {
+        sendRoomEvent(selectedChannel, userId, "channel:update", {
+          channelId: selectedChannel,
+        });
+        if (result.track) {
+          sendRoomEvent(selectedChannel, userId, "tracks:update", {
+            channelId: selectedChannel,
+          });
+        }
+      }
+      return result;
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Error playing next track", error);
+      return null;
     }
   };
 

@@ -1,9 +1,15 @@
 import React from "react";
 import { BiX } from "react-icons/bi";
+import {
+  getChannelMemberColor,
+  memberColorStyle,
+} from "helpers/memberColor";
 
 const ReactionDetails = ({
   reactions = [],
   users = {},
+  members = {},
+  channelId,
   currentUserId,
   onClose,
   onRemove,
@@ -20,6 +26,7 @@ const ReactionDetails = ({
       id: reaction.user_id,
       name: user.name || "Unknown member",
       avatar: user.avatar || "",
+      color: getChannelMemberColor(members, channelId, reaction.user_id),
     });
   });
 
@@ -80,19 +87,23 @@ const ReactionDetails = ({
                 </div>
                 <div className="space-y-2">
                   {group.people.map((person) => (
-                    <div key={person.id} className="flex items-center gap-2.5">
+                    <div
+                      key={person.id}
+                      className="flex items-center gap-2.5"
+                      style={memberColorStyle(person.color)}
+                    >
                       {person.avatar ? (
                         <img
                           src={person.avatar}
                           alt=""
-                          className="w-8 h-8 rounded-full object-cover bg-neutral-700 shrink-0"
+                          className="member-avatar w-8 h-8 object-cover bg-neutral-700 shrink-0"
                         />
                       ) : (
-                        <span className="w-8 h-8 rounded-full bg-neutral-700 flex items-center justify-center text-xs font-semibold shrink-0">
+                        <span className="member-avatar-fallback member-color w-8 h-8 flex items-center justify-center text-xs font-semibold shrink-0">
                           {(person.name || "?").slice(0, 1).toUpperCase()}
                         </span>
                       )}
-                      <span className="text-sm truncate">
+                      <span className="text-sm truncate member-color font-medium">
                         {person.name}
                         {person.id === currentUserId ? " (You)" : ""}
                       </span>

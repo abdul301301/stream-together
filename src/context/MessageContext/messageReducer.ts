@@ -30,6 +30,24 @@ const messageReducer = (state: any, { type, payload }: any) => {
           [payload.id]: payload,
         },
       };
+    case "MARK_MESSAGE_FAILED": {
+      const channelMessages = state[payload.channelId] || {};
+      let changed = false;
+      const updated: any = {};
+      Object.entries<any>(channelMessages).forEach(([key, message]) => {
+        if (message.client_id === payload.clientId) {
+          updated[key] = { ...message, failed: true };
+          changed = true;
+        } else {
+          updated[key] = message;
+        }
+      });
+      if (!changed) return state;
+      return {
+        ...state,
+        [payload.channelId]: updated,
+      };
+    }
     case "UPDATE_MESSAGE_REACTIONS": {
       const channelMessages = state[payload.channelId] || {};
       const current = channelMessages[payload.messageId];

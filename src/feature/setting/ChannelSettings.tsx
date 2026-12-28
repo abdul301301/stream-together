@@ -26,6 +26,23 @@ const ChannelSettings = () => {
           <ChannelAddMember />
         </>
       )}
+      <div className="mt-6 rounded-lg border border-neutral-800 bg-neutral-900/40 p-3 text-xs leading-relaxed text-neutral-400">
+        <p>
+          <span className="font-semibold text-secondary">Creator</span> controls
+          playback, queue, invites, can promote or demote admins, and delete
+          the channel.
+        </p>
+        <p className="mt-1">
+          <span className="font-semibold text-secondary">Admins</span> can
+          control playback, search and queue videos, edit the channel name,
+          invite members, and remove regular members.
+        </p>
+        <p className="mt-1">
+          <span className="font-semibold text-secondary">Members</span> can
+          chat, react to messages and videos, rate and react to the current
+          song, and request videos in chat.
+        </p>
+      </div>
       <ChannelMembers />
     </div>
   );

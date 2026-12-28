@@ -17,33 +17,67 @@ export async function POST(request) {
       );
     }
 
-    const { credential } = await request.json().catch(() => ({}));
-    if (!credential) {
+    const body = await request.json().catch(() => ({}));
+    const credential = body?.credential;
+    const accessToken = body?.accessToken;
+    if (!credential && !accessToken) {
       return Response.json({ error: "Missing Google credential" }, { status: 400 });
     }
 
-    const verify = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
-        credential
-      )}`,
-      { signal: AbortSignal.timeout(8000), cache: "no-store" }
-    );
-    const payload = await verify.json().catch(() => null);
-    if (!verify.ok || !payload?.sub) {
+    const verifyUrl = credential
+      ? `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
+          credential
+        )}`
+      : `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(
+          accessToken
+        )}`;
+    const verify = await fetch(verifyUrl, {
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+    const tokenPayload = await verify.json().catch(() => null);
+    if (!verify.ok || !tokenPayload?.sub) {
       return Response.json(
         { error: "Google sign-in failed. Try again." },
         { status: 401 }
       );
     }
-    if (payload.aud !== clientId) {
+    const audiences = [tokenPayload.aud, tokenPayload.azp]
+      .flat()
+      .filter(Boolean);
+    if (!audiences.includes(clientId)) {
       return Response.json(
         { error: "This Google token is for another app." },
         { status: 401 }
       );
     }
 
-    const url = process.env.NEXT_PUBLIC_TURSO_DATABASE_URL;
-    const authToken = process.env.NEXT_PUBLIC_TURSO_AUTH_TOKEN;
+    let payload = tokenPayload;
+    if (accessToken) {
+      const profileRes = await fetch(
+        "https://www.googleapis.com/oauth2/v3/userinfo",
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(8000),
+          cache: "no-store",
+        }
+      );
+      const profile = await profileRes.json().catch(() => null);
+      if (
+        !profileRes.ok ||
+        !profile?.sub ||
+        profile.sub !== tokenPayload.sub
+      ) {
+        return Response.json(
+          { error: "Google sign-in failed. Try again." },
+          { status: 401 }
+        );
+      }
+      payload = { ...tokenPayload, ...profile };
+    }
+
+    const url = process.env.TURSO_DATABASE_URL;
+    const authToken = process.env.TURSO_AUTH_TOKEN;
     if (!url || !authToken) {
       return Response.json(
         { error: "Database is not configured" },

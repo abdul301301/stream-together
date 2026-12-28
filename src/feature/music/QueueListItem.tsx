@@ -6,30 +6,61 @@ import { getStreamThumbnail, decodeHtml } from "helpers";
 import { BiPlay, BiTrash, BiVideo } from "react-icons/bi";
 import { overrideTailwindClasses } from "tailwind-override";
 import { deleteTrackFromQueue, playQueuedTrack } from "db/api";
+import useChannel from "context/ChannelContext";
+import { sendRoomEvent } from "helpers/realtime";
 
 export default function QueueListItem({ track, channel, isOverlay }: any) {
   const { members } = useMember();
   const { userId } = useAuth();
+  const { updateChannel } = useChannel();
   const { role } =
     Object.values<any>(members).find(
       (member) => member.channel_id === channel.id && member.user_id === userId
     ) || {};
+  const canControl = role === "creator" || role === "admin";
   const isPlayingTrack = track.id === channel.track_id;
 
   const sortable = useSortable({
     id: track.id,
-    disabled: isPlayingTrack,
+    disabled: !canControl || isPlayingTrack,
   });
 
   const handleRemoveTrackFromQueue = async (track) => {
-    await deleteTrackFromQueue({
-      trackId: track.id,
-      playlistId: track.playlist_id,
-    });
+    try {
+      await deleteTrackFromQueue({
+        trackId: track.id,
+        playlistId: track.playlist_id,
+        actorId: userId,
+      });
+      sendRoomEvent(channel.id, userId, "tracks:update", {
+        channelId: channel.id,
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to remove track from queue", error);
+    }
   };
 
   const playTrack = async (id) => {
-    await playQueuedTrack({ channelId: channel.id, trackId: id });
+    try {
+      const updated = await playQueuedTrack({
+        channelId: channel.id,
+        trackId: id,
+        actorId: userId,
+      });
+      if (updated) {
+        updateChannel(updated);
+      }
+      sendRoomEvent(channel.id, userId, "channel:update", {
+        channelId: channel.id,
+      });
+      sendRoomEvent(channel.id, userId, "tracks:update", {
+        channelId: channel.id,
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to play queued track", error);
+    }
   };
 
   const isBottom = sortable.overIndex > sortable.activeIndex;
@@ -65,7 +96,7 @@ export default function QueueListItem({ track, channel, isOverlay }: any) {
       </p>
       <div className="ml-auto flex gap-2 text-2xl sm:text-xl">
         {track.id !== channel.track_id ? (
-          role !== "member" && (
+          canControl && (
             <>
               <button type="button" onClick={() => playTrack(track.id)}>
                 <BiPlay />

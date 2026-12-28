@@ -38,7 +38,7 @@ const ChannelConversation = () => {
         .reverse()
         .map((message) => (
           <ChannelMessage
-            key={message.id || message.client_id}
+            key={message.client_id || message.id}
             {...{ message }}
           />
         ));

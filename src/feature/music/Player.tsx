@@ -5,7 +5,10 @@ import useMember from "context/MemberContext";
 import YouTube from "react-youtube";
 import useTrack from "context/TrackContext";
 import { getStreamProvider, parseVimeoId } from "helpers";
+import { sendRoomEvent, subscribeRoom } from "helpers/realtime";
 import { BiCollapse, BiExpand } from "react-icons/bi";
+
+const VIDEO_REACTIONS = ["❤️", "😂", "🔥", "👏", "😮", "😢"];
 
 const Player = () => {
   const PLAY_DELAY = 1; // seconds
@@ -13,7 +16,9 @@ const Player = () => {
   const videoRef = useRef<any>(null);
   const vimeoIframeRef = useRef<any>(null);
   const vimeoTime = useRef(0);
+  const reactionIdRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [videoReactions, setVideoReactions] = useState<any[]>([]);
   const { userId } = useAuth();
   const { tracks, playNextTrack } = useTrack();
   const {
@@ -25,6 +30,7 @@ const Player = () => {
     setVideoTitle,
     setPlayerState,
     setChannelPresenceState,
+    updateChannel,
   } = useChannel();
   const { members } = useMember();
   const { position, is_playing, start_at, track_id } = channels[selectedChannel];
@@ -70,15 +76,62 @@ const Player = () => {
     return Math.max(0, (now - startAt.getTime()) / 1000);
   };
 
-  const playNextIfAny = () => {
-    if (!track) return;
-    const nextTrack = Object.values<any>(tracks[selectedChannel] || {}).find(
-      (tr) => tr.position === track.position + 1
-    );
-    if (nextTrack) {
-      playNextTrack(selectedChannel);
+  const playNextIfAny = async () => {
+    if (!track || !canControl) return;
+    const result = await playNextTrack(selectedChannel, track.id);
+    if (result?.channel) {
+      updateChannel(result.channel);
     }
   };
+
+  const addVideoReaction = (payload: any) => {
+    if (!payload) return;
+    const id =
+      payload.id ||
+      `reaction-${Date.now()}-${reactionIdRef.current++}`;
+    const item = {
+      id,
+      emoji: payload.emoji || "❤️",
+      left:
+        typeof payload.left === "number"
+          ? Math.max(6, Math.min(90, payload.left))
+          : 50,
+      drift: typeof payload.drift === "number" ? payload.drift : 0,
+    };
+    setVideoReactions((previous) => {
+      if (previous.some((reaction) => reaction.id === id)) return previous;
+      return [...previous.slice(-24), item];
+    });
+    window.setTimeout(() => {
+      setVideoReactions((previous) =>
+        previous.filter((reaction) => reaction.id !== id)
+      );
+    }, 2300);
+  };
+
+  const sendVideoReaction = (emoji: string) => {
+    if (!selectedChannel || !trackId) return;
+    const id = `reaction-${Date.now()}-${reactionIdRef.current++}`;
+    const payload = {
+      id,
+      emoji,
+      left: Math.round(12 + Math.random() * 72),
+      drift: Math.round((Math.random() - 0.5) * 70),
+    };
+    addVideoReaction(payload);
+    sendRoomEvent(selectedChannel, userId, "video:reaction", payload);
+  };
+
+  useEffect(() => {
+    if (!selectedChannel || !userId) return;
+    const unsubscribe = subscribeRoom(selectedChannel, userId, (event, payload) => {
+      if (event === "video:reaction") {
+        addVideoReaction(payload);
+      }
+    });
+    return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedChannel, userId]);
 
   const postVimeo = (method: any, value?: any) => {
     const win = vimeoIframeRef.current?.contentWindow;
@@ -94,6 +147,7 @@ const Player = () => {
     track,
     tracks,
     selectedChannel,
+    canControl,
     playTrack,
     pauseTrack,
     playNextTrack,
@@ -102,6 +156,7 @@ const Player = () => {
     setChannelPresenceState,
     player,
     getCurrentTime,
+    playNextIfAny,
   };
 
   // ------- YouTube handlers -------
@@ -147,6 +202,7 @@ const Player = () => {
 
     setPlayerState(e.data);
 
+    if (!canControl) return;
     if (e.data === PLAYING && !is_playing) {
       playTrack({ position: playerTime, duration });
     } else if (pauseStates.includes(e.data) && is_playing) {
@@ -184,7 +240,7 @@ const Player = () => {
     setPlayerState(1);
     setChannelPresenceState(true);
     const video = videoRef.current;
-    if (video && !is_playing) {
+    if (canControl && video && !is_playing) {
       playTrack({
         position: video.currentTime || 0,
         duration: video.duration || 0,
@@ -196,7 +252,7 @@ const Player = () => {
     setPlayerState(2);
     setChannelPresenceState(false);
     const video = videoRef.current;
-    if (is_playing) {
+    if (canControl && is_playing) {
       pauseTrack({
         position: video?.currentTime ?? position,
         duration: video?.duration ?? undefined,
@@ -267,7 +323,7 @@ const Player = () => {
       if (data.event === "play") {
         s.setPlayerState(1);
         s.setChannelPresenceState(true);
-        if (!s.is_playing) {
+        if (s.canControl && !s.is_playing) {
           s.playTrack({
             position: vimeoTime.current || 0,
             duration: latest.current.player.current?.getDuration?.() || 0,
@@ -279,18 +335,15 @@ const Player = () => {
       if (data.event === "pause") {
         s.setPlayerState(2);
         s.setChannelPresenceState(false);
-        if (s.is_playing) s.pauseTrack({ position: vimeoTime.current || 0 });
+        if (s.canControl && s.is_playing) {
+          s.pauseTrack({ position: vimeoTime.current || 0 });
+        }
         return;
       }
 
       if (data.event === "ended") {
         s.setPlayerState(0);
-        const current = s.track;
-        if (!current) return;
-        const next = Object.values<any>(s.tracks[s.selectedChannel] || {}).find(
-          (tr) => tr.position === current.position + 1
-        );
-        if (next) s.playNextTrack(s.selectedChannel);
+        s.playNextIfAny?.();
       }
     };
 
@@ -306,26 +359,6 @@ const Player = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isVimeo, vimeoId]);
-
-  useEffect(() => {
-    if (isVimeo) {
-      postVimeo(is_playing ? "play" : "pause");
-      return;
-    }
-    if (isDrive) return;
-    const currentPlayer = player.current;
-    if (!currentPlayer) return;
-    try {
-      if (!is_playing) {
-        currentPlayer.pauseVideo?.();
-      } else {
-        currentPlayer.playVideo?.();
-      }
-    } catch (error) {
-      // Player can still be loading; onReady handles the next sync.
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [is_playing, isVimeo, isDrive, trackId]);
 
   useEffect(() => {
     const syncedPosition =
@@ -349,6 +382,54 @@ const Player = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position, is_playing, start_at, isDrive, trackId]);
+
+  useEffect(() => {
+    if (isVimeo) {
+      postVimeo(is_playing ? "play" : "pause");
+      return;
+    }
+    if (isDrive) return;
+    const currentPlayer = player.current;
+    if (!currentPlayer) return;
+    try {
+      if (!is_playing) {
+        currentPlayer.pauseVideo?.();
+      } else {
+        currentPlayer.playVideo?.();
+      }
+    } catch (error) {
+      // Player can still be loading; onReady handles the next sync.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [is_playing, start_at, isVimeo, isDrive, trackId]);
+
+  useEffect(() => {
+    if (!is_playing || isDrive || !trackId) return;
+    const intervalId = setInterval(() => {
+      const s = latest.current;
+      if (!s.is_playing) return;
+      const currentPlayer = s.player?.current;
+      if (
+        !currentPlayer ||
+        typeof currentPlayer.getCurrentTime !== "function" ||
+        typeof currentPlayer.seekTo !== "function"
+      ) {
+        return;
+      }
+      const expected = (s.position || 0) + s.getCurrentTime();
+      const actual = currentPlayer.getCurrentTime();
+      if (!Number.isFinite(actual) || !Number.isFinite(expected)) return;
+      if (Math.abs(expected - actual) > 2.5) {
+        try {
+          currentPlayer.seekTo(expected);
+        } catch (error) {
+          // Ignore transient seek errors while the player is loading.
+        }
+      }
+    }, 4000);
+    return () => clearInterval(intervalId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [is_playing, position, trackId, isDrive]);
 
   return (
     <div
@@ -394,7 +475,9 @@ const Player = () => {
         <iframe
           key={trackId}
           src={`https://drive.google.com/file/d/${trackId}/preview`}
-          className="w-full h-full bg-black"
+          className={`w-full h-full bg-black ${
+            canControl ? "" : "pointer-events-none"
+          }`}
           allow="autoplay; fullscreen; picture-in-picture"
           allowFullScreen
           title={track?.metadata?.title || "Google Drive video"}
@@ -415,6 +498,44 @@ const Player = () => {
           onPause={onVideoPause}
           onEnded={onVideoEnded}
         />
+      )}
+      {trackId && (
+        <>
+          <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+            {videoReactions.map((reaction) => (
+              <span
+                key={reaction.id}
+                className="video-reaction-float absolute bottom-[16%] select-none text-3xl sm:text-4xl drop-shadow-lg"
+                style={
+                  {
+                    left: `${reaction.left}%`,
+                    "--drift": `${reaction.drift}px`,
+                  } as any
+                }
+                aria-hidden="true"
+              >
+                {reaction.emoji}
+              </span>
+            ))}
+          </div>
+          <div className="absolute top-3 left-3 z-30 flex items-center gap-0.5 rounded-full bg-black/55 px-1.5 py-1 backdrop-blur-sm">
+            {VIDEO_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  sendVideoReaction(emoji);
+                }}
+                title={`React ${emoji}`}
+                aria-label={`React with ${emoji}`}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-lg transition hover:scale-110 hover:bg-white/15"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </>
       )}
       {trackId && (
         <button

@@ -2,9 +2,11 @@ import { decodeHtml, getStreamThumbnail } from "helpers";
 import ChannelMessageReplyImage from "./ChannelMessageReplyImage";
 import ImageBlob from "components/ImageBlob";
 import { BiVideo } from "react-icons/bi";
+import { memberColorStyle } from "helpers/memberColor";
 
 export default function ChannelMessageReply({
   message: { replied_message, users: user },
+  color = null,
 }: any) {
   if (!replied_message) return null;
 
@@ -60,8 +62,14 @@ export default function ChannelMessageReply({
             )}
           </div>
         )}
-      <div className="text-sm min-w-0">
-        <p className="text-cta font-semibold text-xs">{replyAuthor}</p>
+      <div className="text-sm min-w-0" style={color ? memberColorStyle(color) : undefined}>
+        <p
+          className={`font-semibold text-xs ${
+            color ? "member-color" : "text-cta"
+          }`}
+        >
+          {replyAuthor}
+        </p>
         <p
           className={`truncate ${
             replyDeleted ? "italic opacity-60" : "opacity-90"

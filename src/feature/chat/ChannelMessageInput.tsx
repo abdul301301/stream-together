@@ -10,7 +10,6 @@ import { BiSmile, BiSolidPaperPlane } from "react-icons/bi";
 
 const ChannelMessageInput = () => {
   const [message, setMessage] = useState<any>("");
-  const [sending, setSending] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const formRef = useRef<any>(null);
   const {
@@ -21,29 +20,24 @@ const ChannelMessageInput = () => {
     messageInputRef,
   } = useMessage();
 
-  const onSubmitForm = async (e) => {
+  const onSubmitForm = (e) => {
     e.preventDefault();
-    if (sending) return;
     messageInputRef.current?.focus();
     const trimmedMessage = message.trim();
 
     if (trimmedMessage || track) {
-      setSending(true);
-      try {
-        let contentType = "text";
-        let content: any = { body: trimmedMessage };
-        if (track) {
-          contentType = "track";
-          content = track;
-        }
-        await sendMessage(content, contentType);
-        setMessage("");
-        setReply(null);
-        setTrack(null);
-        setShowEmojiPicker(false);
-      } finally {
-        setSending(false);
+      let contentType = "text";
+      let content: any = { body: trimmedMessage };
+      if (track) {
+        contentType = "track";
+        content = track;
       }
+      (handleVideoUrl as any).cancel?.();
+      sendMessage(content, contentType);
+      setMessage("");
+      setReply(null);
+      setTrack(null);
+      setShowEmojiPicker(false);
     }
   };
 
@@ -150,8 +144,7 @@ const ChannelMessageInput = () => {
         </div>
         <Button
           type="cta"
-          loading={sending}
-          disabled={!(message.trim() || track) || sending}
+          disabled={!(message.trim() || track)}
           className="shrink-0 self-stretch text-xl px-3 flex items-center justify-center"
         >
           <BiSolidPaperPlane />

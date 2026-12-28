@@ -20,8 +20,12 @@ CREATE TABLE IF NOT EXISTS channels (
   duration REAL,
   start_at TEXT,
   track_id INTEGER,
-  playlist_id INTEGER
+  playlist_id INTEGER,
+  loop_mode TEXT NOT NULL DEFAULT 'off' CHECK (loop_mode IN ('off', 'one', 'all'))
 );
+
+-- Migration for existing databases created before loop_mode was added:
+-- ALTER TABLE channels ADD COLUMN loop_mode TEXT NOT NULL DEFAULT 'off';
 
 CREATE TABLE IF NOT EXISTS members (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,6 +109,18 @@ CREATE TABLE IF NOT EXISTS presence (
   UNIQUE (user_id, channel_id)
 );
 
+CREATE TABLE IF NOT EXISTS song_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  channel_id INTEGER NOT NULL,
+  song_key TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  rating INTEGER CHECK (rating IS NULL OR (rating >= 1 AND rating <= 5)),
+  reaction TEXT,
+  UNIQUE (channel_id, song_key, user_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_members_user ON members(user_id);
 CREATE INDEX IF NOT EXISTS idx_members_channel ON members(channel_id);
 CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id, created_at);
@@ -113,3 +129,4 @@ CREATE INDEX IF NOT EXISTS idx_tracks_playlist ON tracks(playlist_id, position);
 CREATE INDEX IF NOT EXISTS idx_channel_invites_channel ON channel_invites(channel_id);
 CREATE INDEX IF NOT EXISTS idx_presence_channel ON presence(channel_id);
 CREATE INDEX IF NOT EXISTS idx_message_reactions_message ON message_reactions(message_id);
+CREATE INDEX IF NOT EXISTS idx_song_feedback_channel_song ON song_feedback(channel_id, song_key);

@@ -38,10 +38,14 @@ export const AuthProvider = ({ children }: any) => {
   const logInWithGoogle = async (credential) => {
     setIsLoading("google");
     try {
+      const body =
+        credential && typeof credential === "object"
+          ? credential
+          : { credential };
       const res = await fetch("/api/auth/google", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ credential }),
+        body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Google sign-in failed");

@@ -158,7 +158,7 @@ const ChannelNav = () => {
           >
             {canManage ? "Edit Channel" : "Channel Info"}
           </Button>
-          {canManage && (
+          {role === "creator" && (
             <Button
               type="primary"
               onClick={() => {

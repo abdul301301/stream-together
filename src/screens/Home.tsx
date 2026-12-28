@@ -8,6 +8,7 @@ import useMember from "context/MemberContext";
 import useAuth from "context/AuthContext";
 import useMessage from "context/MessageContext";
 import { addMemberWithInvite } from "db/api";
+import { sendRoomEvent } from "helpers/realtime";
 
 const Chat = () => {
   const { fetchUsersMember, subscribeUsersMember } = useMember();
@@ -30,6 +31,12 @@ const Chat = () => {
             { ...data.channels, channel_invites: data.channel_invites },
           ]);
           setSelectedChannel(data.channels.id);
+          sendRoomEvent(data.channels.id, userId, "members:update", {
+            channelId: data.channels.id,
+          });
+          sendRoomEvent(data.channels.id, userId, "channel:update", {
+            channelId: data.channels.id,
+          });
           window.history.pushState(
             data,
             "",

@@ -1,12 +1,13 @@
+import "server-only";
 import { createClient } from "@libsql/client/web";
 
-const url = process.env.NEXT_PUBLIC_TURSO_DATABASE_URL;
-const authToken = process.env.NEXT_PUBLIC_TURSO_AUTH_TOKEN;
+const url = process.env.TURSO_DATABASE_URL;
+const authToken = process.env.TURSO_AUTH_TOKEN;
 
 if (!url || !authToken) {
   // eslint-disable-next-line no-console
   console.error(
-    "Missing Turso configuration. Set NEXT_PUBLIC_TURSO_DATABASE_URL and NEXT_PUBLIC_TURSO_AUTH_TOKEN in .env"
+    "Missing Turso configuration. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env (server-side only, never NEXT_PUBLIC_)."
   );
 }
 

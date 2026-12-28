@@ -26,6 +26,7 @@ import {
   parseYouTubePlaylistId,
 } from "helpers";
 import { queueTrack } from "db/api";
+import { sendRoomEvent } from "helpers/realtime";
 
 const providerLabel = (provider) => {
   if (provider === "youtube") return "YouTube";
@@ -226,6 +227,9 @@ const SearchMusic = () => {
         playlistId: queuePlaylist.id,
         userId,
       });
+      sendRoomEvent(selectedChannel, userId, "tracks:update", {
+        channelId: selectedChannel,
+      });
       setPreview(null);
       setLink("");
     } catch (err) {
@@ -273,6 +277,9 @@ const SearchMusic = () => {
           userId,
         });
       }
+      sendRoomEvent(selectedChannel, userId, "tracks:update", {
+        channelId: selectedChannel,
+      });
     } catch (err) {
       setError(err.message || "Could not add playlist to queue");
     } finally {

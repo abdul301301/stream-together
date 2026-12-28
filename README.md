@@ -20,17 +20,21 @@
 - Paste YouTube playlist links to play the first video or add the whole playlist to the queue
 - Support for YouTube, Vimeo, Google Drive video links, and direct video files
 - WhatsApp-style chat: replies, emoji picker, emoji sender, reactions with any emoji, a WhatsApp-style list of who reacted, and delete own message
+- Every channel member gets their own distinct name, avatar ring, and reaction color, with colored role badges (creator, admin, member)
 - "Paste a link" in chat shows a small video preview before you send it
 - Search recommendations based on your last search, plus a "Find similar videos" button on a selected result
 - Player keeps every video inside the container edges on desktop and mobile, and the fullscreen button expands it to the whole screen
 - Light and dark theme toggle in the channel bar, landing page, and sign-up screen
 - Group channels with private invite links and roles (creator, admin, member)
 - 3-dot channel menu and right-click menu for edit, search, delete, and leave options
-- Admin controls: creator can promote or demote admins; creator and admins can edit or delete the channel; members can only leave
+- Role controls: creator has full control and can promote/demote admins or delete the channel; admins control playback, the queue, and remove regular members; members chat, react, and request videos
 - Mini loaders on buttons while actions are running
-- Shared queue with drag-to-reorder and "Up Next" list
+- Shared queue with drag-to-reorder and "Up Next" list (creator/admin controls)
+- Loop playback modes: **Off** (stop after the last video), **One** (repeat the current song/video), and **All** (loop the whole queue/playlist)
+- Live floating video reactions inside the player (ephemeral, not stored in the database)
+- Persistent per-song ratings (1–5 stars) and emoji reactions for every channel member, synced in realtime
 - Presence indicator (who is watching or listening)
-- Invite links, live sync, queue, and chat state follow the channel in near real time
+- Invite links, live sync, queue, chat, members, and presence via Supabase Realtime Broadcast + Presence (with polling fallback)
 - Guest access and optional Google sign-in
 
 ## Tech Stack
@@ -74,13 +78,17 @@
 4. Copy `.env.example` to `.env` and fill in the values:
 
    ```env
-   NEXT_PUBLIC_TURSO_DATABASE_URL = libsql://your-database-org.region.turso.io
-   NEXT_PUBLIC_TURSO_AUTH_TOKEN = your-turso-auth-token
+   TURSO_DATABASE_URL = libsql://your-database-org.region.turso.io
+   TURSO_AUTH_TOKEN = your-turso-auth-token
    NEXT_PUBLIC_GOOGLE_CLIENT_ID =
+   NEXT_PUBLIC_SUPABASE_URL =
+   NEXT_PUBLIC_SUPABASE_ANON_KEY =
    NEXT_PUBLIC_SITE_URL = http://localhost:3000
    NEXT_PUBLIC_BASE_URL = http://localhost:3000
    NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION =
    ```
+
+   > `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are server-only secrets. Never add `NEXT_PUBLIC_` to them.
 
 5. Start the app:
 
@@ -110,6 +118,28 @@ The app works with guest access without any Google setup. To turn on **Continue 
 Google sign-in only verifies who you are. Your channels, messages, and queue data are stored in your Turso database, not in your Gmail account. Users who sign in with Google get a stable user id based on their Google account.
 
 If `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is empty, the Google button shows a small setup note.
+
+## Supabase Realtime (Optional)
+
+Turso remains the database and source of truth for users, channels, messages, queue, roles, and playback state. Supabase is used **only** for Realtime Broadcast + Presence, not Auth or Postgres.
+
+1. Create a Supabase project and copy the Project URL and the publishable (or legacy anon public) key.
+2. Add both values to `.env`:
+
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL = https://your-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY = your-publishable-or-anon-key
+   ```
+
+3. Restart the dev server.
+
+If these variables are blank, the app falls back to polling automatically. Realtime events are trigger-only; clients refetch authoritative state from Turso after receiving them. Video reactions travel over Broadcast and are never saved to the database.
+
+Existing Turso databases created before `loop_mode` was added are upgraded automatically on first use. To apply it manually, run:
+
+```sql
+ALTER TABLE channels ADD COLUMN loop_mode TEXT NOT NULL DEFAULT 'off';
+```
 
 ## Scripts
 
@@ -158,6 +188,7 @@ Main tables:
 - `channel_invites` – invite links
 - `playlists` and `tracks` – queue and track metadata
 - `presence` – who is watching/listening in a channel
+- `song_feedback` – one 1–5 star rating and one emoji reaction per member per song
 
 ## Video Search and Streaming Links
 
@@ -182,9 +213,9 @@ Some YouTube videos block embedding or need a sign-in (age restricted, region lo
 
 New members join with the **member** role. The creator can promote a member to admin from channel settings.
 
-- **Creator:** Edit the channel name, open invite and add-member tools, promote or demote admins, remove members, delete the channel. The creator cannot be removed.
-- **Admin:** Edit the channel name, invite and add members, remove regular members, delete the channel, play and control the stream.
-- **Member:** Chat, react, reply, request videos in chat, and leave the channel. Members cannot edit or delete the channel, or change roles.
+- **Creator:** Full control: playback and loop mode, queue, edit channel name, invite and add members, promote or demote admins, remove members, delete the channel. The creator cannot be removed.
+- **Admin:** Control playback and loop mode, search and queue videos, manage the queue, edit the channel name, invite and add members, and remove regular members. Admins cannot change roles or delete the channel.
+- **Member:** Chat, react to messages and videos, rate and react to the current song, reply, request videos in chat, and leave the channel. Members cannot control playback, manage the queue, edit or delete the channel, or change roles.
 
 Open the 3-dot menu in the channel bar (or right-click the channel bar) to find search, edit/info, delete, and leave options.
 
@@ -194,8 +225,9 @@ Open the 3-dot menu in the channel bar (or right-click the channel bar) to find 
 - Set `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_BASE_URL` to your public site URL so invite links, canonical URL, sitemap, metadata, and the player origin are correct.
 - Add `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` with the Google Search Console HTML tag code if you verify the site with a meta tag. You can also verify with DNS or a Google-hosted HTML file.
 - Add `NEXT_PUBLIC_GOOGLE_CLIENT_ID` if you want Google sign-in. Add your production URL to Google OAuth origins.
+- Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to enable Supabase Realtime. Leave them blank to keep polling fallback.
 - For any Node.js host, run `npm run build` and then `npm run start`.
-- The Turso token is used from the browser, so it is visible in the frontend code. For a public app, add a small backend between the browser and Turso later to keep the token private.
+- Turso credentials are server-only and never exposed to the browser. All database calls go through the server route `/api/db`; set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (never prefix them with `NEXT_PUBLIC_`).
 
 ## SEO and Google Search Console
 

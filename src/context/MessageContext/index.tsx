@@ -8,6 +8,11 @@ import useTrack from "context/TrackContext";
 import useEventCallback from "hooks/useEventCallback";
 import { fileToDataUrl } from "helpers";
 import {
+  isRealtimeConfigured,
+  sendRoomEvent,
+  subscribeRoom,
+} from "helpers/realtime";
+import {
   fetchMessages as dbFetchMessages,
   fetchMessageById,
   fetchRecentMessages,
@@ -125,10 +130,53 @@ export const MessageProvider = ({ children }: any) => {
       if (!cancelled) pollMessagesChannel(channelId, () => cancelled);
     };
     tick();
-    const intervalId = setInterval(tick, 1500);
+    const intervalId = setInterval(
+      tick,
+      isRealtimeConfigured ? 15000 : 1500
+    );
+
+    const unsubscribeRealtime =
+      isRealtimeConfigured && userId
+        ? subscribeRoom(channelId, userId, async (event, payload) => {
+            if (cancelled) return;
+            if (event === "__connected") {
+              tick();
+              return;
+            }
+            if (
+              [
+                "message:new",
+                "message:update",
+                "message:reaction",
+                "message:delete",
+              ].includes(event)
+            ) {
+              const messageId = payload?.messageId;
+              if (!messageId) return;
+              try {
+                const full = await fetchMessageById(messageId);
+                if (
+                  cancelled ||
+                  !full ||
+                  Number(full.channel_id) !== Number(channelId)
+                ) {
+                  return;
+                }
+                dispatch({ type: "INSERT_MESSAGE", payload: full });
+                if (event === "message:new" && full.user_id !== userId) {
+                  setHasUnreadMessages(true);
+                }
+              } catch (error) {
+                // The slow fallback poll will reconcile missed updates.
+              }
+            }
+          })
+        : () => {};
+
     return () => {
       cancelled = true;
       clearInterval(intervalId);
+      unsubscribeRealtime();
     };
   };
 
@@ -144,6 +192,7 @@ export const MessageProvider = ({ children }: any) => {
         type: "UPDATE_MESSAGE_REACTIONS",
         payload: { channelId: selectedChannel, messageId, reactions },
       });
+      sendRoomEvent(selectedChannel, userId, "message:update", { messageId });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to react to message", error);
@@ -155,6 +204,7 @@ export const MessageProvider = ({ children }: any) => {
       const full = await dbDeleteMessage({ messageId, userId });
       if (full) {
         dispatch({ type: "UPDATE_MESSAGE", payload: full });
+        sendRoomEvent(selectedChannel, userId, "message:update", { messageId });
       }
     } catch (error) {
       // eslint-disable-next-line no-console
@@ -168,6 +218,11 @@ export const MessageProvider = ({ children }: any) => {
     files = []
   ) => {
     const client_id = uuidv4();
+    const channelId = selectedChannel;
+    const replyId = reply;
+    const repliedMessage = replyId
+      ? state[channelId]?.[replyId]
+      : null;
     const message = {
       content,
       users: {
@@ -175,15 +230,16 @@ export const MessageProvider = ({ children }: any) => {
         name: users[userId]?.name,
         avatar: users[userId]?.avatar,
       },
-      channel_id: selectedChannel,
+      channel_id: channelId,
       client_id,
       user_id: userId,
-      replied_message: reply
+      created_at: new Date().toISOString(),
+      replied_message: replyId
         ? {
-            id: reply,
-            content: state[selectedChannel][reply].content,
-            message_type: state[selectedChannel][reply].message_type,
-            attachments: state[selectedChannel][reply].attachments,
+            id: replyId,
+            content: repliedMessage?.content,
+            message_type: repliedMessage?.message_type,
+            attachments: repliedMessage?.attachments,
           }
         : undefined,
       message_type,
@@ -202,11 +258,11 @@ export const MessageProvider = ({ children }: any) => {
     try {
       const messageId = await insertMessage({
         userId,
-        channelId: selectedChannel,
+        channelId,
         clientId: client_id,
         content,
         messageType: message_type,
-        replyId: reply,
+        replyId,
       });
       for (const file of files) {
         const url = await fileToDataUrl(file);
@@ -220,9 +276,14 @@ export const MessageProvider = ({ children }: any) => {
       if (full) {
         dispatch({ type: "INSERT_MESSAGE", payload: full });
       }
+      sendRoomEvent(channelId, userId, "message:new", { messageId });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to send message", error);
+      dispatch({
+        type: "MARK_MESSAGE_FAILED",
+        payload: { channelId, clientId: client_id },
+      });
     }
   };
 
