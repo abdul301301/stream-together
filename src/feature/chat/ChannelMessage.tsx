@@ -8,7 +8,6 @@ import ChannelMessageMore from "./ChannelMessageMore";
 import ReactionPicker from "./ReactionPicker";
 import ReactionDetails from "./ReactionDetails";
 import ChannelMessageImage from "./ChannelMessageImage";
-import ImageBlob from "components/ImageBlob";
 import ChannelMessageReply from "./ChannelMessageReply";
 import { Avatar } from "components/Avatar";
 import {
@@ -117,11 +116,7 @@ const ChannelMessage = ({ message }: any) => {
                 key={image.id || image.name}
                 className="cursor-pointer w-60 h-60 rounded overflow-hidden"
               >
-                {image.url ? (
-                  <ChannelMessageImage key={image.id} image={image} />
-                ) : (
-                  <ImageBlob key={image.name} blob={image} />
-                )}
+                <ChannelMessageImage image={image} />
               </div>
             ))}
           </div>

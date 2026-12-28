@@ -6,8 +6,14 @@ import useModal from "context/ModalContext";
 import Button from "components/Button";
 import useMember from "context/MemberContext";
 import Input from "components/Input";
-import { BiSolidPencil, BiX } from "react-icons/bi";
+import { BiLockAlt, BiSolidPencil, BiX } from "react-icons/bi";
 import DeleteChannelModal from "./DeleteChannelModal";
+
+const ROLE_LABELS: Record<string, string> = {
+  creator: "Creator",
+  admin: "Admin",
+  member: "Member",
+};
 
 const ChannelInfo = ({ role }: any) => {
   const [isEditMode, setIsEditMode] = useState(false);
@@ -93,6 +99,15 @@ const ChannelInfo = ({ role }: any) => {
               )}
             </>
           )}
+        </div>
+        <div className="mb-4 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="inline-flex items-center gap-1 rounded-full border border-neutral-700 bg-neutral-900/50 px-2 py-1 font-semibold text-neutral-300">
+            <BiLockAlt className="text-sm" />
+            Private · Invite only
+          </span>
+          <span className="inline-flex items-center rounded-full border border-cta/50 bg-cta/10 px-2 py-1 font-semibold text-cta">
+            Your role: {ROLE_LABELS[role] || "Member"}
+          </span>
         </div>
         {canDelete ? (
           <Button

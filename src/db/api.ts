@@ -84,6 +84,8 @@ export const insertMessage = (payload: any) =>
   callDatabase("insertMessage", [payload]);
 export const insertAttachment = (payload: any) =>
   callDatabase("insertAttachment", [payload]);
+export const insertMessageWithAttachments = (payload: any) =>
+  callDatabase("insertMessageWithAttachments", [payload]);
 
 /* --------------------------------- TRACKS --------------------------------- */
 

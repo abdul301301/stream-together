@@ -30,6 +30,27 @@ const messageReducer = (state: any, { type, payload }: any) => {
           [payload.id]: payload,
         },
       };
+    case "PATCH_MESSAGE": {
+      const channelMessages = state[payload.channelId] || {};
+      const targetKey = Object.keys(channelMessages).find((key) => {
+        const message = channelMessages[key];
+        return (
+          key === payload.messageId ||
+          String(message.id) === String(payload.messageId)
+        );
+      });
+      if (!targetKey) return state;
+      return {
+        ...state,
+        [payload.channelId]: {
+          ...channelMessages,
+          [targetKey]: {
+            ...channelMessages[targetKey],
+            ...payload.patch,
+          },
+        },
+      };
+    }
     case "MARK_MESSAGE_FAILED": {
       const channelMessages = state[payload.channelId] || {};
       let changed = false;
@@ -50,14 +71,20 @@ const messageReducer = (state: any, { type, payload }: any) => {
     }
     case "UPDATE_MESSAGE_REACTIONS": {
       const channelMessages = state[payload.channelId] || {};
-      const current = channelMessages[payload.messageId];
-      if (!current) return state;
+      const targetKey = Object.keys(channelMessages).find((key) => {
+        const message = channelMessages[key];
+        return (
+          key === payload.messageId ||
+          String(message.id) === String(payload.messageId)
+        );
+      });
+      if (!targetKey) return state;
       return {
         ...state,
         [payload.channelId]: {
           ...channelMessages,
-          [payload.messageId]: {
-            ...current,
+          [targetKey]: {
+            ...channelMessages[targetKey],
             reactions: payload.reactions,
           },
         },

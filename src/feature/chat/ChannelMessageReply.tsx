@@ -1,6 +1,5 @@
 import { decodeHtml, getStreamThumbnail } from "helpers";
 import ChannelMessageReplyImage from "./ChannelMessageReplyImage";
-import ImageBlob from "components/ImageBlob";
 import { BiVideo } from "react-icons/bi";
 import { memberColorStyle } from "helpers/memberColor";
 
@@ -55,11 +54,7 @@ export default function ChannelMessageReply({
         replied_message.message_type === "image" &&
         replyAttachment && (
           <div className="w-10 h-10 shrink-0 rounded overflow-hidden">
-            {replyAttachment.url ? (
-              <ChannelMessageReplyImage image={replyAttachment} />
-            ) : (
-              <ImageBlob blob={replyAttachment} />
-            )}
+            <ChannelMessageReplyImage image={replyAttachment} />
           </div>
         )}
       <div className="text-sm min-w-0" style={color ? memberColorStyle(color) : undefined}>

@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import useAuth from "context/AuthContext";
+
+const GSI_SCRIPT_ID = "google-gsi-script";
+const GSI_SCRIPT_SRC = "https://accounts.google.com/gsi/client";
 
 const GoogleMark = () => (
   <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
@@ -27,93 +31,163 @@ const GoogleSignInButton = ({ className = "" }: any) => {
   const loginRef = useRef(logInWithGoogle);
   loginRef.current = logInWithGoogle;
   const tokenClientRef = useRef<any>(null);
+  const waitersRef = useRef<Array<(client: any) => void>>([]);
   const [note, setNote] = useState<any>("");
   const [requesting, setRequesting] = useState(false);
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const busy = requesting || isLoading === "google";
 
+  const showGoogleError = (message: string) => {
+    setRequesting(false);
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    setNote(
+      `${message}${
+        origin
+          ? ` If Google showed "origin_mismatch", add ${origin} to Authorized JavaScript origins in Google Cloud Console.`
+          : ""
+      }`
+    );
+  };
+
   useEffect(() => {
     if (!clientId) return;
     let cancelled = false;
 
-    const init = () => {
-      if (
-        cancelled ||
-        !(window as any).google?.accounts?.oauth2 ||
-        tokenClientRef.current
-      ) {
-        return;
-      }
-      tokenClientRef.current = (
-        window as any
-      ).google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: "openid email profile",
-        callback: (response: any) => {
-          if (response?.access_token) {
-            setRequesting(true);
-            Promise.resolve(
-              loginRef.current({ accessToken: response.access_token })
-            ).finally(() => setRequesting(false));
-          } else {
-            setRequesting(false);
-            setNote("Google sign-in was cancelled. Try again.");
-          }
-        },
-        error_callback: () => {
-          setRequesting(false);
-          setNote("Google sign-in was cancelled or blocked. Try again.");
-        },
-      });
+    const resolveWaiters = (client: any) => {
+      const waiters = waitersRef.current.splice(0);
+      waiters.forEach((resolve) => resolve(client));
     };
 
-    const existing = document.getElementById("google-gsi-script");
+    const init = () => {
+      if (cancelled) return;
+      const oauth2 = (window as any).google?.accounts?.oauth2;
+      if (!oauth2) return;
+      if (!tokenClientRef.current) {
+        try {
+          tokenClientRef.current = oauth2.initTokenClient({
+            client_id: clientId,
+            scope: "openid email profile",
+            ux_mode: "popup",
+            callback: (response: any) => {
+              if (response?.access_token) {
+                setRequesting(true);
+                Promise.resolve(
+                  loginRef.current({ accessToken: response.access_token })
+                )
+                  .then((result: any) => {
+                    if (result && result.success === false) {
+                      setNote(result.error || "Google sign-in failed. Try again.");
+                    }
+                  })
+                  .finally(() => setRequesting(false));
+              } else {
+                showGoogleError("Google did not return a sign-in token. Try again.");
+              }
+            },
+            error_callback: (error: any) => {
+              const type = error?.type || "";
+              if (type === "popup_failed_to_open") {
+                showGoogleError(
+                  "Your browser blocked the Google sign-in popup. Allow popups for this site and try again."
+                );
+              } else if (type === "popup_closed") {
+                showGoogleError("Google sign-in was cancelled or closed.");
+              } else {
+                showGoogleError(
+                  "Google sign-in could not start. Check your connection and OAuth client setup."
+                );
+              }
+            },
+          });
+        } catch (error) {
+          showGoogleError(
+            "Google sign-in could not start. Check the OAuth client setup."
+          );
+        }
+      }
+      resolveWaiters(tokenClientRef.current || null);
+    };
+
+    const existing = document.getElementById(
+      GSI_SCRIPT_ID
+    ) as HTMLScriptElement | null;
     if (existing) {
       if ((window as any).google?.accounts?.oauth2) init();
-      else existing.addEventListener("load", init);
+      else {
+        existing.addEventListener("load", init);
+        existing.addEventListener("error", () => resolveWaiters(null));
+      }
       return () => {
         cancelled = true;
       };
     }
+
     const script = document.createElement("script");
-    script.id = "google-gsi-script";
-    script.src = "https://accounts.google.com/gsi/client";
+    script.id = GSI_SCRIPT_ID;
+    script.src = GSI_SCRIPT_SRC;
     script.async = true;
     script.defer = true;
     script.onload = init;
+    script.onerror = () => resolveWaiters(null);
     document.body.appendChild(script);
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId]);
 
-  const handleNotConfigured = async () => {
-    setNote("");
-    const result = await logInWithGoogle(null);
-    if (!result.success) {
-      setNote(
-        "Google login is not set up yet. Add NEXT_PUBLIC_GOOGLE_CLIENT_ID to .env and restart the app."
-      );
-    }
+  const waitForTokenClient = () =>
+    new Promise<any>((resolve) => {
+      if (tokenClientRef.current) {
+        resolve(tokenClientRef.current);
+        return;
+      }
+      let settled = false;
+      const finish = (client: any) => {
+        if (settled) return;
+        settled = true;
+        resolve(client);
+      };
+      waitersRef.current.push(finish);
+      window.setTimeout(() => finish(tokenClientRef.current || null), 6000);
+    });
+
+  const handleNotConfigured = () => {
+    setNote(
+      "Google login is not set up yet. Add NEXT_PUBLIC_GOOGLE_CLIENT_ID to .env and restart the app."
+    );
   };
 
-  const handleClick = () => {
+  const handleClick = async () => {
     if (busy) return;
     setNote("");
     if (!clientId) {
       handleNotConfigured();
       return;
     }
-    if (!tokenClientRef.current) {
-      setNote("Google sign-in is still loading. Please try again in a moment.");
+
+    // Show the loading state immediately, before the Google popup takes focus.
+    flushSync(() => setRequesting(true));
+
+    let tokenClient = tokenClientRef.current;
+    if (!tokenClient) {
+      tokenClient = await waitForTokenClient();
+    }
+    if (!tokenClient) {
+      setRequesting(false);
+      setNote(
+        "Google sign-in did not load. Check your internet connection or disable ad blockers, then try again."
+      );
       return;
     }
-    setRequesting(true);
+
     try {
-      tokenClientRef.current.requestAccessToken({ prompt: "select_account" });
+      tokenClient.requestAccessToken({ prompt: "select_account" });
     } catch (error) {
-      setRequesting(false);
-      setNote("Could not open Google sign-in. Check popup permissions and try again.");
+      showGoogleError(
+        "Could not open Google sign-in. Check popup permissions and try again."
+      );
     }
   };
 
@@ -124,17 +198,23 @@ const GoogleSignInButton = ({ className = "" }: any) => {
         onClick={handleClick}
         disabled={busy}
         aria-busy={busy}
-        className="inline-flex items-center justify-center gap-2.5 rounded-full border border-neutral-300 bg-white px-5 py-2.5 font-semibold text-secondary shadow-sm transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-600 dark:bg-neutral-900 dark:hover:bg-neutral-800"
+        className="google-signin-btn"
       >
         {busy ? (
-          <span className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+          <span
+            className="google-signin-spinner animate-spin"
+            aria-hidden="true"
+          />
         ) : (
           <GoogleMark />
         )}
         {busy ? "Signing in..." : "Continue with Google"}
       </button>
       {note && (
-        <p className="text-xs text-amber-400 mt-2 max-w-xs text-center leading-relaxed">
+        <p
+          role="status"
+          className="text-xs text-amber-400 mt-2 max-w-xs text-center leading-relaxed"
+        >
           {note}
         </p>
       )}

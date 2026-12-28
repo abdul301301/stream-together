@@ -22,6 +22,10 @@ export const TrackProvider = ({ children }: any) => {
     dispatch({ type: "SET_TRACK", payload: { channelId, data } });
   };
 
+  const removeTrack = (channelId, trackId) => {
+    dispatch({ type: "DELETE_TRACK", payload: { channelId, trackId } });
+  };
+
   const fetchTracks = async (channelId, playlistId, currentTrackId) => {
     const position = currentTrackId
       ? state[channelId]?.[currentTrackId]?.position || 0
@@ -59,12 +63,20 @@ export const TrackProvider = ({ children }: any) => {
     );
     const unsubscribeRealtime =
       isRealtimeConfigured && userId
-        ? subscribeRoom(channelId, userId, (event) => {
-            if (
-              event === "tracks:update" ||
-              event === "channel:update" ||
-              event === "__connected"
-            ) {
+        ? subscribeRoom(channelId, userId, (event, payload) => {
+            if (event === "channel:update") {
+              if (payload?.track) {
+                setTracks(channelId, payload.track);
+              }
+              if (
+                payload?.replacedTrackId !== undefined &&
+                payload?.replacedTrackId !== null
+              ) {
+                removeTrack(channelId, payload.replacedTrackId);
+              }
+              return;
+            }
+            if (event === "tracks:update" || event === "__connected") {
               scheduleRefresh();
             }
           })
@@ -90,6 +102,8 @@ export const TrackProvider = ({ children }: any) => {
       if (result?.changed) {
         sendRoomEvent(selectedChannel, userId, "channel:update", {
           channelId: selectedChannel,
+          channel: result.channel || null,
+          track: result.track || null,
         });
         if (result.track) {
           sendRoomEvent(selectedChannel, userId, "tracks:update", {
@@ -109,6 +123,7 @@ export const TrackProvider = ({ children }: any) => {
   const value = {
     tracks: state,
     setTracks,
+    removeTrack,
     fetchTracks,
     playNextTrack,
     subscribeTracksChannel,

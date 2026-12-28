@@ -1,45 +1,41 @@
 import React from "react";
-import Spinner from "components/Spinner";
-import useFetchImage from "hooks/useFetchImage";
 import useModal from "context/ModalContext";
 import ImageBlob from "components/ImageBlob";
 import ImagePlaceholder from "assets/placeholder-image.png";
 import { BiSolidDownload } from "react-icons/bi";
 
 const ChannelMessageImage = ({ image }: any) => {
-  const { data, status, fetchStatus, refetch } = useFetchImage(image.url);
   const { setModal } = useModal();
 
-  if (status === "pending")
+  if (!image?.url) {
     return (
       <div
-        onClick={() => refetch()}
-        className="h-full bg-slate-300"
+        className="h-full w-full bg-neutral-800 flex flex-col items-center justify-center gap-1 text-center p-2"
         style={{
           backgroundImage: `url(${ImagePlaceholder.src})`,
           backgroundSize: "cover",
           backgroundPosition: "center",
         }}
       >
-        <div className="flex justify-center items-center w-full h-full">
-          {fetchStatus === "idle" ? (
-            <div className="flex items-center justify-center w-14 h-14 text-primary border-2 border-primary p-3 rounded-full">
-              <BiSolidDownload className="text-3xl" />
-            </div>
-          ) : (
-            <Spinner className="w-14 h-14" />
-          )}
-        </div>
+        <BiSolidDownload className="text-2xl" />
+        <span className="text-[11px] opacity-80">Uploading...</span>
       </div>
     );
+  }
 
   return (
-    <div
-      className="contents"
-      onClick={() => setModal(<ImageBlob blob={data} />)}
+    <button
+      type="button"
+      className="block w-full h-full cursor-zoom-in"
+      onClick={() => setModal(<ImageBlob blob={image.url} />)}
+      title={image.name || "Open image"}
     >
-      <ImageBlob blob={data} />
-    </div>
+      <img
+        src={image.url}
+        alt={image.name || "Shared image"}
+        className="w-full h-full object-cover"
+      />
+    </button>
   );
 };
 

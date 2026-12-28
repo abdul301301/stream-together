@@ -6,7 +6,8 @@
 
 <p align="center">
   Watch movies and listen to music together with your friends.<br>
-  Group chat like WhatsApp, plus video search and synced streaming from a link.
+  Group chat like WhatsApp, instant Broadcast sync, video search, file sharing,
+  and synced streaming from a link.
 </p>
 
 ## Features
@@ -19,7 +20,7 @@
 - Search YouTube videos inside the app and press "Load more videos" for more
 - Paste YouTube playlist links to play the first video or add the whole playlist to the queue
 - Support for YouTube, Vimeo, Google Drive video links, and direct video files
-- WhatsApp-style chat: replies, emoji picker, emoji sender, reactions with any emoji, a WhatsApp-style list of who reacted, and delete own message
+- WhatsApp-style chat: instant message delivery, replies, emoji picker, emoji sender, reactions with any emoji, a WhatsApp-style list of who reacted, file sharing (images and files up to 5 MB via paperclip, file picker, or paste), and delete own message
 - Every channel member gets their own distinct name, avatar ring, and reaction color, with colored role badges (creator, admin, member)
 - "Paste a link" in chat shows a small video preview before you send it
 - Search recommendations based on your last search, plus a "Find similar videos" button on a selected result
@@ -35,7 +36,30 @@
 - Persistent per-song ratings (1–5 stars) and emoji reactions for every channel member, synced in realtime
 - Presence indicator (who is watching or listening)
 - Invite links, live sync, queue, chat, members, and presence via Supabase Realtime Broadcast + Presence (with polling fallback)
-- Guest access and optional Google sign-in
+- Server-only Turso access: all database calls go through `/api/db`, privileged actions are role-checked on the server, and database credentials never reach the browser
+- Guest access and optional Google sign-in (Google token verified on the server)
+
+## Comparison with Listen Together
+
+Stream Together covers the full Listen Together feature set — private channels,
+invite links, creator/admin/member roles, chat with replies and images, YouTube
+playback, shared queue with drag-to-reorder, presence, and unread indicator —
+and extends the realtime architecture and feature set:
+
+| Area | Listen Together | Stream Together |
+| --- | --- | --- |
+| Stack | React 18 Create React App (JavaScript) | Next.js 16 App Router, React 19, TypeScript |
+| Database | Supabase Postgres with RLS | Turso (SQLite / libSQL) behind server-only `/api/db` with server-side role checks |
+| Realtime model | Supabase Postgres Changes; clients refetch rows after a database write | Supabase Broadcast + Presence; optimistic full payloads are sent immediately and persistence reconciles afterwards, with polling fallback |
+| Playback sync | YouTube only; play/pause/seek persisted first | YouTube, Vimeo, Google Drive, and direct video; play/pause/seek/track/loop broadcast immediately, direct-video `onSeeked`, 500 ms seek detection, 2 s viewer drift correction, visibility/focus/online resync |
+| Chat | Text, track, image (Supabase Storage), replies | Instant optimistic messages, replies, images, any file up to 5 MB (paperclip, file picker, or paste), emoji reactions with member details, delete, previews, pending/failed states, and dedupe |
+| Media | YouTube only | YouTube, Vimeo, Google Drive, direct video; no-API-key YouTube search with load more, playlist import, link previews, and recommendations |
+| Engagement | Presence and unread indicator | Presence, unread indicator, per-song 1–5 star ratings and reactions, floating video reactions with sender names, member colors, and role badges |
+| UX and platform | Dark chat UI | Light/dark animated theme toggle, server-rendered landing page and SEO, fullscreen player, mini loaders, mobile layouts, invite and privacy labels |
+| Storage and auth | Supabase Auth + Supabase Storage bucket required | Guest ID plus optional Google Identity Services token verified server-side; attachments stored inline in Turso as data URLs (5 MB cap, no Storage bucket required) |
+
+Tradeoff to be aware of: because storage is inline in Turso, attachments are
+limited to 5 MB each; use object storage if you need larger uploads.
 
 ## Tech Stack
 
@@ -133,7 +157,20 @@ Turso remains the database and source of truth for users, channels, messages, qu
 
 3. Restart the dev server.
 
-If these variables are blank, the app falls back to polling automatically. Realtime events are trigger-only; clients refetch authoritative state from Turso after receiving them. Video reactions travel over Broadcast and are never saved to the database.
+If these variables are blank, the app falls back to polling automatically. With Supabase configured, chat messages, files, reactions, playback/seek state, queue changes, song feedback, and presence are delivered immediately over Supabase Broadcast; Turso remains the persistent source of truth and the database write runs in the background after the live update is sent. Video reactions travel over Broadcast and are never saved to the database.
+
+Broadcast events:
+
+- `message:new`, `message:update`, `message:reaction`, `message:delete`
+- `channel:update`, `channel:deleted`
+- `tracks:update`, `members:update`
+- `video:reaction`, `song:feedback`
+- Presence (`isListening`) for watching/listening indicators
+
+Receivers apply broadcast payloads directly (including temporary track IDs and
+pending attachments) instead of immediately refetching by ID. Database
+persistence sends one reconciliation update; large attachment data URLs are
+omitted from broadcasts and fetched by message ID instead.
 
 Existing Turso databases created before `loop_mode` was added are upgraded automatically on first use. To apply it manually, run:
 
@@ -157,15 +194,18 @@ app/
   page.tsx                   Server entry page that renders the client app
   robots.ts                  Generates /robots.txt
   sitemap.ts                 Generates /sitemap.xml
+  api/db/route.ts            Server action proxy for all Turso database calls
   api/search/route.ts        YouTube video search server route
   api/playlist/route.ts      YouTube playlist server route
-  api/auth/google/route.ts   Google sign-in check and user setup
+  api/auth/google/route.ts   Google sign-in token verification and user setup
 src/
   components/                Shared UI components (ThemeToggle.tsx has the animated theme toggle)
-  context/                   App state providers (auth, channels, chat, tracks)
-  db/                        Turso client and database functions
-  feature/                   Chat, player, settings, and queue features
-  helpers/                   Link parsing, site details, FAQ copy, and small helpers
+  context/                   App state providers (auth, channels, chat, tracks, members)
+  db/api.ts                  Browser-side helpers that call /api/db
+  db/serverApi.ts            Server-only Turso queries, mapping, and role checks
+  helpers/realtime.ts        Supabase Broadcast + Presence wrapper and polling fallback
+  feature/                   Chat, files, reactions, player, song feedback, settings, and queue features
+  helpers/                   Link parsing, member colors, site details, FAQ copy, and small helpers
   hooks/                     Custom React hooks
   screens/                   Landing, sign-up, and home screens
   index.css                  Tailwind layers, light/dark theme tokens, toggle and View Transition styles
@@ -184,7 +224,7 @@ Main tables:
 - `members` – user membership and role in a channel
 - `messages` – text, track, image, and file messages (with delete flag)
 - `message_reactions` – emoji reaction per user per message
-- `attachments` – legacy attachment rows (kept for older messages; new file uploads are disabled)
+- `attachments` – image and file attachments stored inline as data URLs (5 MB per file)
 - `channel_invites` – invite links
 - `playlists` and `tracks` – queue and track metadata
 - `presence` – who is watching/listening in a channel

@@ -317,7 +317,10 @@ export const updateChannelPlayback = async (
     ("is_playing" in fields &&
       Boolean(fields.is_playing) !== toBool(current.is_playing));
 
-  if (changedPlayback) {
+  if (typeof fields.start_at === "string" && fields.start_at) {
+    sets.push("start_at = ?");
+    args.push(fields.start_at);
+  } else if (changedPlayback) {
     sets.push("start_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')");
   }
 
@@ -642,8 +645,25 @@ const mapAttachment = (row) => ({
   thumbnail_url: row.thumbnail_url,
 });
 
+const resolveMessageType = (rawType, content) => {
+  // Older live databases have a CHECK constraint that only allows
+  // track/text/image. General file messages are persisted as image rows with
+  // content.files metadata; present them as files again when read.
+  if (
+    rawType === "image" &&
+    content &&
+    Array.isArray(content.files) &&
+    content.files.length > 0
+  ) {
+    return "file";
+  }
+  return rawType;
+};
+
 const mapMessage = async (row) => {
   const isDeleted = toBool(row.is_deleted);
+  const content = isDeleted ? {} : parseJson(row.content, {});
+  const messageType = resolveMessageType(row.message_type, content);
   const userRow = row.user_id
     ? await get(
         "SELECT id, name, avatar, username FROM users WHERE id = ?",
@@ -680,6 +700,7 @@ const mapMessage = async (row) => {
             replyRow.user_id,
           ])
         : null;
+      const replyContent = replyDeleted ? {} : parseJson(replyRow.content, {});
       const replyAttachments = replyDeleted
         ? []
         : (
@@ -690,8 +711,8 @@ const mapMessage = async (row) => {
           ).map(mapAttachment);
       repliedMessage = {
         id: Number(replyRow.id),
-        content: replyDeleted ? {} : parseJson(replyRow.content, {}),
-        message_type: replyRow.message_type,
+        content: replyContent,
+        message_type: resolveMessageType(replyRow.message_type, replyContent),
         is_deleted: replyDeleted,
         attachments: replyAttachments,
         users: replyUser
@@ -708,8 +729,8 @@ const mapMessage = async (row) => {
     user_id: row.user_id,
     client_id: row.client_id,
     reply_id: row.reply_id === null ? null : Number(row.reply_id),
-    content: isDeleted ? {} : parseJson(row.content, {}),
-    message_type: row.message_type,
+    content,
+    message_type: messageType,
     is_deleted: isDeleted,
     users: mapUser(userRow),
     attachments,
@@ -820,16 +841,21 @@ export const fetchMessageById = async (messageId) => {
 };
 
 export const fetchRecentMessages = async (channelId, limit = 30, excludeIds = []) => {
-  const excluded = new Set(excludeIds.map((id) => Number(id)));
+  const excluded = Array.from(
+    new Set((excludeIds || []).map((id) => Number(id)).filter(Number.isFinite))
+  );
+  const exclusion = excluded.length
+    ? ` AND id NOT IN (${excluded.map(() => "?").join(", ")})`
+    : "";
   const rows = await all(
-    "SELECT id FROM messages WHERE channel_id = ? ORDER BY id DESC LIMIT ?",
-    [channelId, limit]
+    `SELECT id FROM messages
+     WHERE channel_id = ?${exclusion}
+     ORDER BY id DESC LIMIT ?`,
+    [channelId, ...excluded, limit]
   );
   const messages = [];
   for (const row of rows.reverse()) {
-    const id = Number(row.id);
-    if (excluded.has(id)) continue;
-    const full = await fetchMessageById(id);
+    const full = await fetchMessageById(Number(row.id));
     if (full) messages.push(full);
   }
   return messages;
@@ -867,6 +893,62 @@ export const insertAttachment = async ({
     "INSERT INTO attachments (created_at, message_id, url, mime_type, thumbnail_url) VALUES (?, ?, ?, ?, ?)",
     [now(), messageId, url, mimeType || null, thumbnailUrl]
   );
+};
+
+export const insertMessageWithAttachments = async ({
+  userId,
+  channelId,
+  clientId,
+  content,
+  messageType,
+  replyId,
+  attachments = [],
+}) => {
+  // The live Turso table was created with CHECK (message_type IN
+  // ('track','text','image')). Attachments are stored as "image" rows; the
+  // client marks general files with content.files and renders them as files.
+  const storedType =
+    messageType === "file" ? "image" : messageType || "text";
+  const messageResult = await run(
+    `INSERT INTO messages (created_at, channel_id, user_id, content, client_id, reply_id, message_type)
+     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    [
+      now(),
+      channelId,
+      userId,
+      JSON.stringify(content || {}),
+      clientId,
+      replyId || null,
+      storedType,
+    ]
+  );
+  const messageRow = plainRows(messageResult)[0];
+  const messageId = Number(messageRow?.id ?? messageResult.lastInsertRowid);
+  let attachmentRows = [];
+  if (attachments.length) {
+    const placeholders = attachments.map(() => "(?, ?, ?, ?, ?)").join(", ");
+    const args = [];
+    attachments.forEach((attachment) => {
+      args.push(
+        now(),
+        messageId,
+        attachment.url,
+        attachment.mimeType || attachment.mime_type || null,
+        attachment.thumbnailUrl || attachment.thumbnail_url || null
+      );
+    });
+    const attachmentResult = await run(
+      `INSERT INTO attachments (created_at, message_id, url, mime_type, thumbnail_url)
+       VALUES ${placeholders} RETURNING id, url, mime_type, thumbnail_url`,
+      args
+    );
+    attachmentRows = plainRows(attachmentResult).map(mapAttachment);
+  }
+  return {
+    id: messageId,
+    created_at: messageRow?.created_at || now(),
+    attachments: attachmentRows,
+  };
 };
 
 /* --------------------------------- TRACKS --------------------------------- */
@@ -1122,15 +1204,18 @@ export const fetchSongFeedback = async ({
       averageRating: 0,
       ratingCount: 0,
       reactions: [],
+      members: [],
       myRating: null,
       myReaction: null,
     };
   }
 
   const rows = await all(
-    `SELECT user_id, rating, reaction
-     FROM song_feedback
-     WHERE channel_id = ? AND song_key = ?`,
+    `SELECT sf.user_id, sf.rating, sf.reaction, u.name, u.avatar
+     FROM song_feedback sf
+     LEFT JOIN users u ON u.id = sf.user_id
+     WHERE sf.channel_id = ? AND sf.song_key = ?
+     ORDER BY sf.updated_at DESC`,
     [Number(channelId), key]
   );
 
@@ -1139,13 +1224,15 @@ export const fetchSongFeedback = async ({
   let myRating = null;
   let myReaction = null;
   const reactionCounts: Record<string, number> = {};
+  const detailedMembers = [];
 
   rows.forEach((row) => {
     const rating =
       row.rating === null || row.rating === undefined
         ? null
         : Number(row.rating);
-    if (rating !== null && rating >= 1 && rating <= 5) {
+    const hasRating = rating !== null && rating >= 1 && rating <= 5;
+    if (hasRating) {
       ratingSum += rating;
       ratingCount += 1;
       if (userId && row.user_id === userId) myRating = rating;
@@ -1153,6 +1240,15 @@ export const fetchSongFeedback = async ({
     if (row.reaction) {
       reactionCounts[row.reaction] = (reactionCounts[row.reaction] || 0) + 1;
       if (userId && row.user_id === userId) myReaction = row.reaction;
+    }
+    if (hasRating || row.reaction) {
+      detailedMembers.push({
+        user_id: row.user_id,
+        name: row.name || "Member",
+        avatar: row.avatar || "",
+        rating: hasRating ? rating : null,
+        reaction: row.reaction || null,
+      });
     }
   });
 
@@ -1166,6 +1262,7 @@ export const fetchSongFeedback = async ({
     reactions: Object.entries(reactionCounts)
       .map(([emoji, count]) => ({ emoji, count }))
       .sort((a, b) => b.count - a.count || a.emoji.localeCompare(b.emoji)),
+    members: detailedMembers,
     myRating,
     myReaction,
   };

@@ -150,6 +150,64 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   mix-blend-mode: normal;
 }
 
+/* Google sign-in button: explicit theme colors avoid white boxes in dark mode */
+.google-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  padding: 0.625rem 1.25rem;
+  border-radius: 9999px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: rgb(var(--color-secondary));
+  font-weight: 600;
+  line-height: 1.25;
+  box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.08);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+html.dark .google-signin-btn {
+  background-color: #171717;
+  border-color: #525252;
+  color: rgb(var(--color-secondary));
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+}
+
+.google-signin-btn:hover:not(:disabled) {
+  background-color: #f1f5f9;
+}
+
+html.dark .google-signin-btn:hover:not(:disabled) {
+  background-color: #262626;
+  border-color: #737373;
+}
+
+.google-signin-btn:focus-visible {
+  outline: 2px solid rgb(var(--color-cta));
+  outline-offset: 2px;
+}
+
+.google-signin-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.google-signin-spinner {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+}
+
 /* Scoped to the toggler — it sets these only during a theme toggle */
 html[data-magicui-theme-vt="active"]::view-transition-group(root) {
   animation-duration: var(--magicui-theme-toggle-vt-duration);

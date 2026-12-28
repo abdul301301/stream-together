@@ -7,6 +7,7 @@ import useTrack from "context/TrackContext";
 import { fetchSongFeedback, setSongRating, setSongReaction } from "db/api";
 import { getStreamProvider } from "helpers";
 import { sendRoomEvent, subscribeRoom } from "helpers/realtime";
+import SongFeedbackDetails from "./SongFeedbackDetails";
 
 const SONG_REACTIONS = ["❤️", "🔥", "😂", "👏", "😮", "🙌"];
 
@@ -14,6 +15,7 @@ const emptyFeedback = () => ({
   averageRating: 0,
   ratingCount: 0,
   reactions: [],
+  members: [],
   myRating: null,
   myReaction: null,
 });
@@ -26,6 +28,7 @@ const SongFeedback = () => {
   const [feedback, setFeedback] = useState<any>(emptyFeedback);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [showDetails, setShowDetails] = useState(false);
   const songKeyRef = useRef("");
 
   const channel = channels[selectedChannel];
@@ -44,6 +47,7 @@ const SongFeedback = () => {
   useEffect(() => {
     let cancelled = false;
     setError("");
+    setShowDetails(false);
     setFeedback(emptyFeedback());
     if (!selectedChannel || !songKey || !userId) return;
     fetchSongFeedback({ channelId: selectedChannel, songKey, userId })
@@ -171,6 +175,16 @@ const SongFeedback = () => {
             ? `${Number(feedback.averageRating).toFixed(1)} (${feedback.ratingCount})`
             : "No ratings yet"}
         </span>
+        {feedback.myRating && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => handleRate(Number(feedback.myRating))}
+            className="text-[11px] font-semibold text-neutral-400 underline decoration-dotted underline-offset-2 hover:text-red-300 disabled:cursor-not-allowed"
+          >
+            Clear rating
+          </button>
+        )}
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
         {SONG_REACTIONS.map((emoji) => {
@@ -207,6 +221,25 @@ const SongFeedback = () => {
             </button>
           );
         })}
+        {feedback.myReaction && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => handleReact(feedback.myReaction)}
+            className="text-[11px] font-semibold text-neutral-400 underline decoration-dotted underline-offset-2 hover:text-red-300 disabled:cursor-not-allowed"
+          >
+            Remove reaction
+          </button>
+        )}
+        {(feedback.members || []).length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowDetails(true)}
+            className="ml-auto text-[11px] font-semibold text-cta hover:underline"
+          >
+            View all ({feedback.members.length})
+          </button>
+        )}
         {!isMember && (
           <span className="ml-auto text-[11px] text-neutral-500">
             Join the channel to rate
@@ -214,6 +247,14 @@ const SongFeedback = () => {
         )}
       </div>
       {error && <p className="mt-1 text-[11px] text-red-400">{error}</p>}
+      {showDetails && (
+        <SongFeedbackDetails
+          members={feedback.members || []}
+          currentUserId={userId}
+          songTitle={track?.metadata?.title || ""}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
     </div>
   );
 };

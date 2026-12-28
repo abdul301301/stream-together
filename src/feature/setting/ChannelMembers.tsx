@@ -1,4 +1,5 @@
 import React from "react";
+import useAuth from "context/AuthContext";
 import useChannel from "context/ChannelContext";
 import useUser from "context/UserContext";
 import MemberSettings from "./MemberSettings";
@@ -10,10 +11,17 @@ import {
   ROLE_BADGE_CLASSES,
 } from "helpers/memberColor";
 
+const ROLE_LABELS: Record<string, string> = {
+  creator: "Creator",
+  admin: "Admin",
+  member: "Member",
+};
+
 const ChannelMembers = () => {
   const { selectedChannel, channels } = useChannel();
   const { users } = useUser();
   const { members } = useMember();
+  const { userId: authUserId } = useAuth();
   const channel = channels[selectedChannel];
 
   const renderMembers = () => {
@@ -41,13 +49,21 @@ const ChannelMembers = () => {
                 style={memberColorStyle(color)}
               >
                 {users[user_id]?.name}
+                {user_id === authUserId ? " (You)" : ""}
               </p>
               <span
                 className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                   ROLE_BADGE_CLASSES[role] || ROLE_BADGE_CLASSES.member
                 }`}
+                title={
+                  role === "creator"
+                    ? "Channel owner and admin"
+                    : role === "admin"
+                    ? "Channel admin"
+                    : "Regular member"
+                }
               >
-                {role}
+                {ROLE_LABELS[role] || "Member"}
               </span>
             </div>
             <MemberSettings userId={user_id} />

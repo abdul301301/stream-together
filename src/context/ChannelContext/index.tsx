@@ -39,7 +39,7 @@ const ChannelContext = createContext<any>(initValue);
 export const ChannelProvider = ({ children }: any) => {
   const { userId } = useAuth();
   const { setModal } = useModal();
-  const { setTracks, tracks } = useTrack();
+  const { setTracks, removeTrack, tracks } = useTrack();
   const { setPlaylists, playlists } = usePlaylist();
   const [state, dispatch] = useReducer(channelReducer, initValue);
   const [selectedChannel, setSelectedChannel] = useState<any>("");
@@ -48,6 +48,8 @@ export const ChannelProvider = ({ children }: any) => {
   const [playerState, setPlayerState] = useState(0);
   const player = useRef<any>(null);
   const channelPresence = useRef<any>(null);
+  const tracksRef = useRef<any>(tracks);
+  tracksRef.current = tracks;
 
   // ACTIONS
   const createChannel = async (name) => {
@@ -77,7 +79,7 @@ export const ChannelProvider = ({ children }: any) => {
         return;
       }
       dispatch({ type: "UPDATE_CHANNEL", payload: channel });
-      if (channel.track_id) {
+      if (channel.track_id && !tracksRef.current?.[channelId]?.[channel.track_id]) {
         const trackRow = await fetchTrackById(channel.track_id);
         if (trackRow) setTracks(channelId, trackRow);
       }
@@ -88,15 +90,23 @@ export const ChannelProvider = ({ children }: any) => {
 
   const updateChannelName = async (name) => {
     setStatus("loading");
+    const optimisticChannel = {
+      ...(state[selectedChannel] || {}),
+      id: selectedChannel,
+      name,
+    };
+    dispatch({
+      type: "UPDATE_CHANNEL",
+      payload: { id: selectedChannel, name },
+    });
+    sendRoomEvent(selectedChannel, userId, "channel:update", {
+      channelId: selectedChannel,
+      channel: optimisticChannel,
+    });
     try {
       await dbUpdateChannelName(selectedChannel, name, userId);
-      dispatch({
-        type: "UPDATE_CHANNEL",
-        payload: { id: selectedChannel, name },
-      });
-      sendRoomEvent(selectedChannel, userId, "channel:update", {
-        channelId: selectedChannel,
-      });
+    } catch (error) {
+      refreshChannelState(selectedChannel);
     } finally {
       setStatus("idle");
     }
@@ -123,32 +133,31 @@ export const ChannelProvider = ({ children }: any) => {
   };
 
   const playTrack = async ({ position, duration }) => {
-    dispatch({
-      type: "UPDATE_CHANNEL",
-      payload: {
-        id: selectedChannel,
-        is_playing: true,
-        position,
-        duration,
-        start_at: new Date().toISOString(),
-      },
+    const start_at = new Date().toISOString();
+    const optimistic = {
+      ...(state[selectedChannel] || {}),
+      id: selectedChannel,
+      is_playing: true,
+      position,
+      ...(duration !== undefined ? { duration } : {}),
+      start_at,
+    };
+    dispatch({ type: "UPDATE_CHANNEL", payload: optimistic });
+    sendRoomEvent(selectedChannel, userId, "channel:update", {
+      channelId: selectedChannel,
+      channel: optimistic,
     });
     try {
+      const fields: any = { is_playing: true, position, start_at };
+      if (duration !== undefined) fields.duration = duration;
       const updated = await updateChannelPlayback(
         selectedChannel,
-        {
-          is_playing: true,
-          position,
-          duration,
-        },
+        fields,
         userId
       );
       if (updated) {
         dispatch({ type: "UPDATE_CHANNEL", payload: updated });
       }
-      sendRoomEvent(selectedChannel, userId, "channel:update", {
-        channelId: selectedChannel,
-      });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to sync playback state", error);
@@ -157,32 +166,32 @@ export const ChannelProvider = ({ children }: any) => {
   };
 
   const pauseTrack = async (playback: any = {}) => {
-    dispatch({
-      type: "UPDATE_CHANNEL",
-      payload: {
-        id: selectedChannel,
-        is_playing: false,
-        ...(playback.position !== undefined ? { position: playback.position } : {}),
-        ...(playback.duration !== undefined ? { duration: playback.duration } : {}),
-        start_at: new Date().toISOString(),
-      },
+    const start_at = new Date().toISOString();
+    const optimistic = {
+      ...(state[selectedChannel] || {}),
+      id: selectedChannel,
+      is_playing: false,
+      ...(playback.position !== undefined ? { position: playback.position } : {}),
+      ...(playback.duration !== undefined ? { duration: playback.duration } : {}),
+      start_at,
+    };
+    dispatch({ type: "UPDATE_CHANNEL", payload: optimistic });
+    sendRoomEvent(selectedChannel, userId, "channel:update", {
+      channelId: selectedChannel,
+      channel: optimistic,
     });
     try {
+      const fields: any = { is_playing: false, start_at };
+      if (playback.position !== undefined) fields.position = playback.position;
+      if (playback.duration !== undefined) fields.duration = playback.duration;
       const updated = await updateChannelPlayback(
         selectedChannel,
-        {
-          is_playing: false,
-          ...(playback.position !== undefined ? { position: playback.position } : {}),
-          ...(playback.duration !== undefined ? { duration: playback.duration } : {}),
-        },
+        fields,
         userId
       );
       if (updated) {
         dispatch({ type: "UPDATE_CHANNEL", payload: updated });
       }
-      sendRoomEvent(selectedChannel, userId, "channel:update", {
-        channelId: selectedChannel,
-      });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to sync playback state", error);
@@ -190,11 +199,64 @@ export const ChannelProvider = ({ children }: any) => {
     }
   };
 
+  const seekTrack = async ({ position, duration, isPlaying }: any = {}) => {
+    const nextPosition = Math.max(0, Number(position) || 0);
+    const nextIsPlaying =
+      typeof isPlaying === "boolean"
+        ? isPlaying
+        : Boolean(state[selectedChannel]?.is_playing);
+    const start_at = new Date().toISOString();
+    const optimistic = {
+      ...(state[selectedChannel] || {}),
+      id: selectedChannel,
+      is_playing: nextIsPlaying,
+      position: nextPosition,
+      ...(duration !== undefined && Number.isFinite(Number(duration))
+        ? { duration: Number(duration) }
+        : {}),
+      start_at,
+    };
+    dispatch({ type: "UPDATE_CHANNEL", payload: optimistic });
+    sendRoomEvent(selectedChannel, userId, "channel:update", {
+      channelId: selectedChannel,
+      channel: optimistic,
+      reason: "seek",
+    });
+    try {
+      const fields: any = {
+        is_playing: nextIsPlaying,
+        position: nextPosition,
+        start_at,
+      };
+      if (duration !== undefined && Number.isFinite(Number(duration))) {
+        fields.duration = Number(duration);
+      }
+      const updated = await updateChannelPlayback(
+        selectedChannel,
+        fields,
+        userId
+      );
+      if (updated) {
+        dispatch({ type: "UPDATE_CHANNEL", payload: updated });
+      }
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("Failed to sync playback position", error);
+      refreshChannelState(selectedChannel);
+    }
+  };
+
   const setLoopMode = async (loopMode) => {
     const mode = ["off", "one", "all"].includes(loopMode) ? loopMode : "off";
-    dispatch({
-      type: "UPDATE_CHANNEL",
-      payload: { id: selectedChannel, loop_mode: mode },
+    const optimistic = {
+      ...(state[selectedChannel] || {}),
+      id: selectedChannel,
+      loop_mode: mode,
+    };
+    dispatch({ type: "UPDATE_CHANNEL", payload: optimistic });
+    sendRoomEvent(selectedChannel, userId, "channel:update", {
+      channelId: selectedChannel,
+      channel: optimistic,
     });
     try {
       const updated = await updateChannelPlayback(
@@ -205,9 +267,6 @@ export const ChannelProvider = ({ children }: any) => {
       if (updated) {
         dispatch({ type: "UPDATE_CHANNEL", payload: updated });
       }
-      sendRoomEvent(selectedChannel, userId, "channel:update", {
-        channelId: selectedChannel,
-      });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to update loop mode", error);
@@ -217,15 +276,44 @@ export const ChannelProvider = ({ children }: any) => {
 
   const updateTrack = async (trackId, metadata = {}) => {
     const playlist = playlists[selectedChannel];
-    const currentChannel = state[selectedChannel];
+    const currentChannel = state[selectedChannel] || {};
     const currentTrack =
       tracks[selectedChannel]?.[currentChannel?.track_id] ||
       currentChannel?.tracks;
+    const playlistId = playlist?.id ?? currentChannel?.playlist_id;
+    const tempTrackId = -Math.max(1, Date.now());
+    const start_at = new Date().toISOString();
+    const optimisticTrack = {
+      id: tempTrackId,
+      created_at: start_at,
+      track_id: trackId,
+      metadata: metadata || {},
+      playlist_id: playlistId ?? null,
+      user_id: userId,
+      position: currentTrack?.position ?? 0,
+      is_played: true,
+    };
+    const optimisticChannel = {
+      ...currentChannel,
+      id: selectedChannel,
+      track_id: tempTrackId,
+      playlist_id: playlistId ?? currentChannel?.playlist_id,
+      position: 0,
+      is_playing: true,
+      start_at,
+    };
+    setTracks(selectedChannel, optimisticTrack);
+    dispatch({ type: "UPDATE_CHANNEL", payload: optimisticChannel });
+    sendRoomEvent(selectedChannel, userId, "channel:update", {
+      channelId: selectedChannel,
+      channel: optimisticChannel,
+      track: optimisticTrack,
+    });
     try {
       const result = await dbPlayTrack({
         trackId,
         metadata,
-        playlistId: playlist?.id ?? currentChannel?.playlist_id,
+        playlistId,
         position: currentTrack?.position ?? 0,
         channelId: selectedChannel,
         userId,
@@ -233,11 +321,15 @@ export const ChannelProvider = ({ children }: any) => {
       if (result?.track) {
         setTracks(selectedChannel, result.track);
       }
+      removeTrack(selectedChannel, tempTrackId);
       if (result?.channel) {
         dispatch({ type: "UPDATE_CHANNEL", payload: result.channel });
       }
       sendRoomEvent(selectedChannel, userId, "channel:update", {
         channelId: selectedChannel,
+        channel: result?.channel || null,
+        track: result?.track || null,
+        replacedTrackId: tempTrackId,
       });
       sendRoomEvent(selectedChannel, userId, "tracks:update", {
         channelId: selectedChannel,
@@ -245,6 +337,8 @@ export const ChannelProvider = ({ children }: any) => {
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to play track", error);
+      removeTrack(selectedChannel, tempTrackId);
+      refreshChannelState(selectedChannel);
     }
   };
 
@@ -274,14 +368,47 @@ export const ChannelProvider = ({ children }: any) => {
 
   const subscribePresenceChannel = (channelId) => {
     let lastListening = null;
+    let statePollId: any = null;
+
+    const applyChannelEvent = (payload: any) => {
+      const nextChannel = payload?.channel;
+      if (!nextChannel || Number(nextChannel.id) !== Number(channelId)) {
+        return false;
+      }
+      if (payload?.track) {
+        setTracks(channelId, payload.track);
+      }
+      if (payload?.replacedTrackId !== undefined && payload?.replacedTrackId !== null) {
+        removeTrack(channelId, payload.replacedTrackId);
+      }
+      dispatch({ type: "UPDATE_CHANNEL", payload: nextChannel });
+      if (
+        nextChannel.track_id &&
+        !tracksRef.current?.[channelId]?.[nextChannel.track_id] &&
+        !payload?.track
+      ) {
+        fetchTrackById(nextChannel.track_id)
+          .then((trackRow) => {
+            if (trackRow) setTracks(channelId, trackRow);
+          })
+          .catch(() => {});
+      }
+      return true;
+    };
 
     if (isRealtimeConfigured && userId) {
       const unsubscribe = subscribeRoom(
         channelId,
         userId,
         (event, payload) => {
-          if (event === "__connected" || event === "channel:update") {
+          if (event === "__connected") {
             refreshChannelState(channelId);
+            return;
+          }
+          if (event === "channel:update") {
+            if (!applyChannelEvent(payload)) {
+              refreshChannelState(channelId);
+            }
             return;
           }
           if (
@@ -301,6 +428,15 @@ export const ChannelProvider = ({ children }: any) => {
           });
         }
       );
+      statePollId = setInterval(() => {
+        refreshChannelState(channelId);
+      }, 60000);
+      const refreshWhenVisible = () => {
+        if (!document.hidden) refreshChannelState(channelId);
+      };
+      document.addEventListener("visibilitychange", refreshWhenVisible);
+      window.addEventListener("focus", refreshWhenVisible);
+      window.addEventListener("online", refreshWhenVisible);
       setRoomPresence(channelId, userId, {
         user_id: userId,
         isListening: false,
@@ -317,6 +453,10 @@ export const ChannelProvider = ({ children }: any) => {
         },
         unsubscribe: () => {
           unsubscribe();
+          clearInterval(statePollId);
+          document.removeEventListener("visibilitychange", refreshWhenVisible);
+          window.removeEventListener("focus", refreshWhenVisible);
+          window.removeEventListener("online", refreshWhenVisible);
           lastListening = null;
         },
       };
@@ -335,8 +475,14 @@ export const ChannelProvider = ({ children }: any) => {
       }
     };
 
+    const updateChannelState = () => {
+      refreshChannelState(channelId);
+    };
+
     updatePresence();
+    updateChannelState();
     const pollId = setInterval(updatePresence, 2500);
+    const channelPollId = setInterval(updateChannelState, 3000);
     const heartbeatId = setInterval(() => {
       if (lastListening === null || !userId) return;
       upsertPresence({ userId, channelId, isListening: lastListening }).catch(
@@ -352,6 +498,7 @@ export const ChannelProvider = ({ children }: any) => {
       },
       unsubscribe: () => {
         clearInterval(pollId);
+        clearInterval(channelPollId);
         clearInterval(heartbeatId);
         if (userId) {
           removePresence({ userId, channelId }).catch(() => {});
@@ -383,6 +530,7 @@ export const ChannelProvider = ({ children }: any) => {
     deleteChannel,
     playTrack,
     pauseTrack,
+    seekTrack,
     setLoopMode,
     updateTrack,
     refreshChannelState,

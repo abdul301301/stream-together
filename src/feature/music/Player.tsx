@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import useAuth from "context/AuthContext";
 import useChannel from "context/ChannelContext";
 import useMember from "context/MemberContext";
+import useUser from "context/UserContext";
 import YouTube from "react-youtube";
 import useTrack from "context/TrackContext";
 import { getStreamProvider, parseVimeoId } from "helpers";
@@ -17,6 +18,8 @@ const Player = () => {
   const vimeoIframeRef = useRef<any>(null);
   const vimeoTime = useRef(0);
   const reactionIdRef = useRef(0);
+  const playbackSampleRef = useRef<any>({ trackId: null, time: null, at: 0 });
+  const lastSeekSyncRef = useRef(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoReactions, setVideoReactions] = useState<any[]>([]);
   const { userId } = useAuth();
@@ -26,6 +29,7 @@ const Player = () => {
     selectedChannel,
     playTrack,
     pauseTrack,
+    seekTrack,
     player,
     setVideoTitle,
     setPlayerState,
@@ -33,7 +37,10 @@ const Player = () => {
     updateChannel,
   } = useChannel();
   const { members } = useMember();
-  const { position, is_playing, start_at, track_id } = channels[selectedChannel];
+  const { users } = useUser();
+  const { position, is_playing, start_at, track_id } =
+    channels[selectedChannel] || {};
+  const currentUserName = users?.[userId]?.name || "Member";
   const track = tracks[selectedChannel]?.[track_id];
   const trackId = track?.track_id;
   const provider = getStreamProvider(trackId, track?.metadata);
@@ -92,6 +99,7 @@ const Player = () => {
     const item = {
       id,
       emoji: payload.emoji || "❤️",
+      name: payload.name || "",
       left:
         typeof payload.left === "number"
           ? Math.max(6, Math.min(90, payload.left))
@@ -115,6 +123,8 @@ const Player = () => {
     const payload = {
       id,
       emoji,
+      name: currentUserName,
+      userId,
       left: Math.round(12 + Math.random() * 72),
       drift: Math.round((Math.random() - 0.5) * 70),
     };
@@ -146,10 +156,12 @@ const Player = () => {
     position,
     track,
     tracks,
+    trackId,
     selectedChannel,
     canControl,
     playTrack,
     pauseTrack,
+    seekTrack,
     playNextTrack,
     setPlayerState,
     setVideoTitle,
@@ -159,15 +171,33 @@ const Player = () => {
     playNextIfAny,
   };
 
+  // Reset seek detection whenever shared playback state changes so synced
+  // seeks from another device/admin are not mistaken for a local seek.
+  useEffect(() => {
+    playbackSampleRef.current = {
+      trackId: trackId ?? null,
+      time: null,
+      at: 0,
+    };
+  }, [trackId, position, is_playing, start_at]);
+
   // ------- YouTube handlers -------
   const onReady = (e) => {
     player.current = e.target;
+    playbackSampleRef.current = {
+      trackId: latest.current.trackId ?? null,
+      time: null,
+      at: 0,
+    };
     setVideoTitle(e.target.videoTitle);
-    if (!is_playing) {
-      e.target.seekTo(position);
+    const s = latest.current;
+    if (!s.is_playing) {
+      e.target.seekTo(s.position || 0);
       e.target.pauseVideo();
     } else {
-      e.target.seekTo(position + getCurrentTime() + PLAY_DELAY);
+      e.target.seekTo(
+        (s.position || 0) + s.getCurrentTime() + PLAY_DELAY
+      );
       e.target.playVideo();
     }
   };
@@ -214,6 +244,12 @@ const Player = () => {
   const onVideoLoaded = () => {
     const video = videoRef.current;
     if (!video) return;
+    const s = latest.current;
+    playbackSampleRef.current = {
+      trackId: s.trackId ?? null,
+      time: null,
+      at: 0,
+    };
     player.current = {
       playVideo: () => video.play().catch(() => {}),
       pauseVideo: () => video.pause(),
@@ -224,13 +260,14 @@ const Player = () => {
       getDuration: () => video.duration || 0,
       getVideoData: () => ({ title: track?.metadata?.title || "" }),
     };
-    setVideoTitle(track?.metadata?.title || "Video");
-    if (!is_playing) {
-      video.currentTime = position || 0;
+    setVideoTitle(s.track?.metadata?.title || "Video");
+    if (!s.is_playing) {
+      video.currentTime = s.position || 0;
       video.pause();
       setPlayerState(2);
     } else {
-      video.currentTime = (position || 0) + getCurrentTime() + PLAY_DELAY;
+      video.currentTime =
+        (s.position || 0) + s.getCurrentTime() + PLAY_DELAY;
       video.play().catch(() => {});
       setPlayerState(1);
     }
@@ -258,6 +295,34 @@ const Player = () => {
         duration: video?.duration ?? undefined,
       });
     }
+  };
+
+  const onVideoSeeked = () => {
+    const video = videoRef.current;
+    const s = latest.current;
+    if (!video || !s.canControl) return;
+    const actual = Number(video.currentTime);
+    if (!Number.isFinite(actual)) return;
+    const expected =
+      (s.position || 0) + (s.is_playing ? s.getCurrentTime() : 0);
+    if (Math.abs(actual - expected) < 0.75) return;
+    const now = Date.now();
+    if (now - lastSeekSyncRef.current < 250) return;
+    lastSeekSyncRef.current = now;
+    let duration: number | undefined;
+    if (Number.isFinite(Number(video.duration)) && video.duration > 0) {
+      duration = Number(video.duration);
+    }
+    s.seekTrack?.({
+      position: actual,
+      duration,
+      isPlaying: Boolean(s.is_playing),
+    });
+    playbackSampleRef.current = {
+      trackId: s.trackId ?? null,
+      time: null,
+      at: now,
+    };
   };
 
   const onVideoEnded = () => {
@@ -404,7 +469,7 @@ const Player = () => {
   }, [is_playing, start_at, isVimeo, isDrive, trackId]);
 
   useEffect(() => {
-    if (!is_playing || isDrive || !trackId) return;
+    if (!is_playing || isDrive || !trackId || canControl) return;
     const intervalId = setInterval(() => {
       const s = latest.current;
       if (!s.is_playing) return;
@@ -419,17 +484,124 @@ const Player = () => {
       const expected = (s.position || 0) + s.getCurrentTime();
       const actual = currentPlayer.getCurrentTime();
       if (!Number.isFinite(actual) || !Number.isFinite(expected)) return;
-      if (Math.abs(expected - actual) > 2.5) {
+      if (Math.abs(expected - actual) > 1.5) {
         try {
           currentPlayer.seekTo(expected);
         } catch (error) {
           // Ignore transient seek errors while the player is loading.
         }
       }
-    }, 4000);
+    }, 2000);
     return () => clearInterval(intervalId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [is_playing, position, trackId, isDrive]);
+  }, [is_playing, position, trackId, isDrive, canControl]);
+
+  // When a phone returns from the background (or reconnects), jump straight
+  // to the shared timestamp instead of waiting for the next drift check.
+  useEffect(() => {
+    const resyncNow = () => {
+      if (document.hidden) return;
+      const s = latest.current;
+      if (!s.trackId || s.isDrive) return;
+      const syncedPosition =
+        (s.position || 0) + (s.is_playing ? s.getCurrentTime() : 0);
+      playbackSampleRef.current = {
+        trackId: s.trackId,
+        time: null,
+        at: 0,
+      };
+      if (isVimeo) {
+        postVimeo(isVimeo ? "setCurrentTime" : "", syncedPosition);
+        // Vimeo readiness is handled by its message bridge.
+        return;
+      }
+      const currentPlayer = s.player?.current;
+      if (!currentPlayer) return;
+      try {
+        currentPlayer.seekTo?.(syncedPosition);
+        if (s.is_playing) currentPlayer.playVideo?.();
+        else currentPlayer.pauseVideo?.();
+      } catch (error) {
+        // Ignore transient seek/play errors while the player is loading.
+      }
+    };
+    document.addEventListener("visibilitychange", resyncNow);
+    window.addEventListener("focus", resyncNow);
+    window.addEventListener("online", resyncNow);
+    return () => {
+      document.removeEventListener("visibilitychange", resyncNow);
+      window.removeEventListener("focus", resyncNow);
+      window.removeEventListener("online", resyncNow);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVimeo, isDrive]);
+
+  // Controllers can seek anywhere using the player controls. YouTube/Vimeo
+  // do not expose a seek event, so detect a jump in playhead and broadcast it
+  // to the channel so every member restarts from the same timestamp.
+  useEffect(() => {
+    if (!canControl || !trackId || isDrive) return;
+    const intervalId = setInterval(() => {
+      const s = latest.current;
+      if (!s.trackId) return;
+      const currentPlayer = s.player?.current;
+      if (
+        !currentPlayer ||
+        typeof currentPlayer.getCurrentTime !== "function"
+      ) {
+        return;
+      }
+      let actual = NaN;
+      try {
+        actual = Number(currentPlayer.getCurrentTime());
+      } catch (error) {
+        return;
+      }
+      if (!Number.isFinite(actual)) return;
+      const now = Date.now();
+      const sample = playbackSampleRef.current;
+      if (sample.trackId === s.trackId && sample.time !== null) {
+        const elapsed = Math.max(0, (now - sample.at) / 1000);
+        const delta = actual - sample.time;
+        const seekedBackward = delta < -1.5;
+        const seekedForward = delta > elapsed + 2;
+        if (
+          (seekedBackward || seekedForward) &&
+          now - lastSeekSyncRef.current > 900
+        ) {
+          lastSeekSyncRef.current = now;
+          let duration: number | undefined;
+          try {
+            const value =
+              typeof currentPlayer.getDuration === "function"
+                ? Number(currentPlayer.getDuration())
+                : NaN;
+            if (Number.isFinite(value) && value > 0) duration = value;
+          } catch (error) {
+            duration = undefined;
+          }
+          s.seekTrack?.({
+            position: actual,
+            duration,
+            isPlaying: Boolean(s.is_playing),
+          });
+          playbackSampleRef.current = {
+            trackId: s.trackId,
+            time: null,
+            at: now,
+          };
+          return;
+        }
+      }
+      playbackSampleRef.current = {
+        trackId: s.trackId,
+        time: actual,
+        at: now,
+      };
+    }, 500);
+    return () => clearInterval(intervalId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canControl, trackId, isDrive]);
 
   return (
     <div
@@ -496,16 +668,17 @@ const Player = () => {
           onLoadedMetadata={onVideoLoaded}
           onPlay={onVideoPlay}
           onPause={onVideoPause}
+          onSeeked={onVideoSeeked}
           onEnded={onVideoEnded}
         />
       )}
       {trackId && (
         <>
-          <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+          <div className="pointer-events-none absolute inset-0 z-40 overflow-hidden">
             {videoReactions.map((reaction) => (
               <span
                 key={reaction.id}
-                className="video-reaction-float absolute bottom-[16%] select-none text-3xl sm:text-4xl drop-shadow-lg"
+                className="video-reaction-float absolute bottom-[16%] flex select-none flex-col items-center gap-0.5 text-3xl sm:text-4xl drop-shadow-lg"
                 style={
                   {
                     left: `${reaction.left}%`,
@@ -514,7 +687,12 @@ const Player = () => {
                 }
                 aria-hidden="true"
               >
-                {reaction.emoji}
+                <span>{reaction.emoji}</span>
+                {reaction.name && (
+                  <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                    {reaction.name}
+                  </span>
+                )}
               </span>
             ))}
           </div>

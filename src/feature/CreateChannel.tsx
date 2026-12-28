@@ -32,6 +32,13 @@ const CreateChannel = () => {
             className="mt-1"
           />
         </div>
+        <div className="rounded-lg border border-neutral-700 bg-neutral-900/40 p-3 text-xs leading-relaxed text-neutral-400">
+          <p className="font-semibold text-secondary">Private channel</p>
+          <p className="mt-1">
+            Only people with the invite link can join. You will be the creator
+            and admin of this channel.
+          </p>
+        </div>
         <Button type="cta" loading={loading} disabled={!channelName.trim()}>
           {loading ? "Creating..." : "Create Channel"}
         </Button>

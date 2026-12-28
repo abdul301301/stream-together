@@ -4,7 +4,6 @@ import useUser from "context/UserContext";
 import useAuth from "context/AuthContext";
 import useChannel from "context/ChannelContext";
 import { v4 as uuidv4 } from "uuid";
-import useTrack from "context/TrackContext";
 import useEventCallback from "hooks/useEventCallback";
 import { fileToDataUrl } from "helpers";
 import {
@@ -18,12 +17,9 @@ import {
   fetchRecentMessages,
   fetchDeletedMessageIds,
   fetchChannelReactions,
-  insertMessage,
-  insertAttachment,
+  insertMessageWithAttachments,
   deleteMessage as dbDeleteMessage,
   toggleReaction as dbToggleReaction,
-  subscribeChannelState,
-  fetchTrackById,
 } from "db/api";
 
 const initVal = {};
@@ -38,11 +34,9 @@ export const MessageProvider = ({ children }: any) => {
   const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
   const conversionContainerElement = useRef<any>(null);
   const messageInputRef = useRef<any>(null);
-  const lastChannelState = useRef<any>("");
   const { users } = useUser();
   const { userId } = useAuth();
-  const { selectedChannel, updateChannel } = useChannel();
-  const { tracks, setTracks } = useTrack();
+  const { selectedChannel } = useChannel();
 
   // ACTIONS
   const fetchMessages = async (channelId, next = false) => {
@@ -103,72 +97,137 @@ export const MessageProvider = ({ children }: any) => {
           type: "SET_CHANNEL_REACTIONS",
           payload: { channelId, reactions },
         });
-
-        const channel = await subscribeChannelState(channelId);
-        if (channel && !isCancelled()) {
-          const serialized = JSON.stringify(channel);
-          if (serialized !== lastChannelState.current) {
-            lastChannelState.current = serialized;
-            updateChannel(channel);
-            if (channel.track_id && !tracks[channelId]?.[channel.track_id]) {
-              const trackRow = await fetchTrackById(channel.track_id);
-              if (trackRow) setTracks(channelId, trackRow);
-            }
-          }
-        }
       } catch (error) {
         // ignore transient polling errors
       }
     },
-    [state, tracks, userId]
+    [state, userId]
   );
 
   const subscribeMessagesChannel = (channelId) => {
     let cancelled = false;
-    lastChannelState.current = "";
+    let connectPollId: any = null;
     const tick = () => {
       if (!cancelled) pollMessagesChannel(channelId, () => cancelled);
     };
-    tick();
     const intervalId = setInterval(
       tick,
       isRealtimeConfigured ? 15000 : 1500
     );
+
+    const loadMessageFallback = async (messageId) => {
+      if (!messageId) return;
+      try {
+        const full = await fetchMessageById(messageId);
+        if (
+          cancelled ||
+          !full ||
+          Number(full.channel_id) !== Number(channelId)
+        ) {
+          return;
+        }
+        dispatch({ type: "INSERT_MESSAGE", payload: full });
+      } catch (error) {
+        // The slow fallback poll will reconcile missed updates.
+      }
+    };
 
     const unsubscribeRealtime =
       isRealtimeConfigured && userId
         ? subscribeRoom(channelId, userId, async (event, payload) => {
             if (cancelled) return;
             if (event === "__connected") {
-              tick();
+              clearTimeout(connectPollId);
+              connectPollId = setTimeout(tick, 5000);
               return;
             }
-            if (
-              [
-                "message:new",
-                "message:update",
-                "message:reaction",
-                "message:delete",
-              ].includes(event)
-            ) {
-              const messageId = payload?.messageId;
-              if (!messageId) return;
-              try {
-                const full = await fetchMessageById(messageId);
-                if (
-                  cancelled ||
-                  !full ||
-                  Number(full.channel_id) !== Number(channelId)
-                ) {
-                  return;
-                }
-                dispatch({ type: "INSERT_MESSAGE", payload: full });
-                if (event === "message:new" && full.user_id !== userId) {
+            if (event === "message:new") {
+              const message = payload?.message;
+              if (
+                message &&
+                Number(message.channel_id) === Number(channelId)
+              ) {
+                dispatch({ type: "INSERT_MESSAGE", payload: message });
+                if (message.user_id !== userId) {
                   setHasUnreadMessages(true);
                 }
-              } catch (error) {
-                // The slow fallback poll will reconcile missed updates.
+                return;
               }
+              await loadMessageFallback(payload?.messageId);
+              return;
+            }
+            if (event === "message:update") {
+              if (payload?.message) {
+                dispatch({ type: "INSERT_MESSAGE", payload: payload.message });
+                return;
+              }
+              if (payload?.messageId && payload?.reactions) {
+                dispatch({
+                  type: "UPDATE_MESSAGE_REACTIONS",
+                  payload: {
+                    channelId,
+                    messageId: payload.messageId,
+                    reactions: payload.reactions,
+                  },
+                });
+                return;
+              }
+              if (payload?.failed && payload?.clientId) {
+                dispatch({
+                  type: "MARK_MESSAGE_FAILED",
+                  payload: { channelId, clientId: payload.clientId },
+                });
+                return;
+              }
+              if (payload?.messageId && payload?.deleted) {
+                dispatch({
+                  type: "PATCH_MESSAGE",
+                  payload: {
+                    channelId,
+                    messageId: payload.messageId,
+                    patch: {
+                      is_deleted: true,
+                      content: {},
+                      attachments: [],
+                      reactions: [],
+                    },
+                  },
+                });
+                return;
+              }
+              await loadMessageFallback(payload?.messageId);
+              return;
+            }
+            if (event === "message:reaction") {
+              if (payload?.messageId && payload?.reactions) {
+                dispatch({
+                  type: "UPDATE_MESSAGE_REACTIONS",
+                  payload: {
+                    channelId,
+                    messageId: payload.messageId,
+                    reactions: payload.reactions,
+                  },
+                });
+              }
+              return;
+            }
+            if (event === "message:delete") {
+              if (payload?.messageId) {
+                dispatch({
+                  type: "PATCH_MESSAGE",
+                  payload: {
+                    channelId,
+                    messageId: payload.messageId,
+                    patch: {
+                      is_deleted: true,
+                      content: {},
+                      attachments: [],
+                      reactions: [],
+                    },
+                  },
+                });
+              }
+              return;
             }
           })
         : () => {};
@@ -176,12 +235,46 @@ export const MessageProvider = ({ children }: any) => {
     return () => {
       cancelled = true;
       clearInterval(intervalId);
+      clearTimeout(connectPollId);
       unsubscribeRealtime();
     };
   };
 
+  const findChannelMessage = (channelId, messageId) => {
+    const channelMessages = state[channelId] || {};
+    if (channelMessages[messageId]) return channelMessages[messageId];
+    return Object.values<any>(channelMessages).find(
+      (message) => String(message.id) === String(messageId)
+    );
+  };
+
   const toggleReaction = async (messageId, emoji) => {
-    if (!selectedChannel || !messageId) return;
+    if (!selectedChannel || !messageId || !userId) return;
+    const channelId = selectedChannel;
+    const current = findChannelMessage(channelId, messageId);
+    if (!current || !current.id) return;
+    const previous = current.reactions || [];
+    let next;
+    const existing = previous.find((item) => item.user_id === userId);
+    if (existing && existing.emoji === emoji) {
+      next = previous.filter(
+        (item) => !(item.user_id === userId && item.emoji === emoji)
+      );
+    } else if (existing) {
+      next = previous.map((item) =>
+        item.user_id === userId ? { ...item, emoji } : item
+      );
+    } else {
+      next = [...previous, { emoji, user_id: userId }];
+    }
+    dispatch({
+      type: "UPDATE_MESSAGE_REACTIONS",
+      payload: { channelId, messageId, reactions: next },
+    });
+    sendRoomEvent(channelId, userId, "message:reaction", {
+      messageId,
+      reactions: next,
+    });
     try {
       const reactions = await dbToggleReaction({
         messageId,
@@ -190,25 +283,68 @@ export const MessageProvider = ({ children }: any) => {
       });
       dispatch({
         type: "UPDATE_MESSAGE_REACTIONS",
-        payload: { channelId: selectedChannel, messageId, reactions },
+        payload: { channelId, messageId, reactions },
       });
-      sendRoomEvent(selectedChannel, userId, "message:update", { messageId });
+      if (JSON.stringify(reactions) !== JSON.stringify(next)) {
+        sendRoomEvent(channelId, userId, "message:reaction", {
+          messageId,
+          reactions,
+        });
+      }
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to react to message", error);
+      dispatch({
+        type: "UPDATE_MESSAGE_REACTIONS",
+        payload: { channelId, messageId, reactions: previous },
+      });
+      sendRoomEvent(channelId, userId, "message:reaction", {
+        messageId,
+        reactions: previous,
+      });
     }
   };
 
   const deleteMessage = async (messageId) => {
+    if (!selectedChannel || !messageId || !userId) return;
+    const channelId = selectedChannel;
+    const current = findChannelMessage(channelId, messageId);
+    if (!current) return;
+    const previous = current;
+    dispatch({
+      type: "PATCH_MESSAGE",
+      payload: {
+        channelId,
+        messageId,
+        patch: {
+          is_deleted: true,
+          content: {},
+          attachments: [],
+          reactions: [],
+        },
+      },
+    });
+    sendRoomEvent(channelId, userId, "message:delete", {
+      messageId,
+      deleted: true,
+    });
     try {
       const full = await dbDeleteMessage({ messageId, userId });
       if (full) {
         dispatch({ type: "UPDATE_MESSAGE", payload: full });
-        sendRoomEvent(selectedChannel, userId, "message:update", { messageId });
+        sendRoomEvent(channelId, userId, "message:update", {
+          messageId,
+          message: full,
+        });
       }
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Failed to delete message", error);
+      dispatch({ type: "UPDATE_MESSAGE", payload: previous });
+      sendRoomEvent(channelId, userId, "message:update", {
+        messageId,
+        message: previous,
+      });
     }
   };
 
@@ -217,36 +353,55 @@ export const MessageProvider = ({ children }: any) => {
     message_type = "text",
     files = []
   ) => {
+    if (!selectedChannel || !userId) return;
     const client_id = uuidv4();
     const channelId = selectedChannel;
     const replyId = reply;
-    const repliedMessage = replyId
-      ? state[channelId]?.[replyId]
-      : null;
-    const message = {
+    const repliedMessage = replyId ? state[channelId]?.[replyId] : null;
+    const createdAt = new Date().toISOString();
+    const currentUser = users[userId] || { name: "Member", avatar: "" };
+    const baseMessage = {
       content,
       users: {
         id: userId,
-        name: users[userId]?.name,
-        avatar: users[userId]?.avatar,
+        name: currentUser.name,
+        avatar: currentUser.avatar,
       },
       channel_id: channelId,
       client_id,
       user_id: userId,
-      created_at: new Date().toISOString(),
+      created_at: createdAt,
       replied_message: replyId
         ? {
             id: replyId,
             content: repliedMessage?.content,
             message_type: repliedMessage?.message_type,
             attachments: repliedMessage?.attachments,
+            users: repliedMessage?.users,
           }
         : undefined,
       message_type,
     };
+    const localAttachments = files.map((file, index) => ({
+      id: `local-${client_id}-${index}`,
+      name: file.name,
+      size: file.size,
+      mime_type: file.type || "application/octet-stream",
+      url: URL.createObjectURL(file),
+      pending: true,
+    }));
+    const broadcastAttachments = localAttachments.map((attachment) => ({
+      ...attachment,
+      url: null,
+    }));
+
     dispatch({
       type: "INSERT_MESSAGE",
-      payload: { ...message, attachments: files, id: undefined },
+      payload: {
+        ...baseMessage,
+        attachments: localAttachments,
+        pending: true,
+      },
     });
     setTimeout(() => {
       conversionContainerElement.current?.scrollTo({
@@ -255,36 +410,72 @@ export const MessageProvider = ({ children }: any) => {
       });
     }, 0);
 
-    try {
-      const messageId = await insertMessage({
-        userId,
-        channelId,
-        clientId: client_id,
-        content,
-        messageType: message_type,
-        replyId,
-      });
-      for (const file of files) {
-        const url = await fileToDataUrl(file);
-        await insertAttachment({
-          messageId,
-          url,
-          mimeType: file.type,
+    // Deliver to every member immediately over Supabase Broadcast. Database
+    // persistence and attachment encoding happen afterwards and reconcile via
+    // a single message:update event.
+    sendRoomEvent(channelId, userId, "message:new", {
+      message: {
+        ...baseMessage,
+        attachments: broadcastAttachments,
+        pending: true,
+      },
+    });
+
+    (async () => {
+      try {
+        const convertedAttachments = await Promise.all(
+          files.map(async (file) => ({
+            url: await fileToDataUrl(file),
+            mimeType: file.type || "application/octet-stream",
+          }))
+        );
+        const saved = await insertMessageWithAttachments({
+          userId,
+          channelId,
+          clientId: client_id,
+          content,
+          messageType: message_type,
+          replyId,
+          attachments: convertedAttachments,
+        });
+        const persistedAttachments = (saved?.attachments || []).map(
+          (attachment, index) => ({
+            ...attachment,
+            name: files[index]?.name,
+            size: files[index]?.size,
+            pending: false,
+          })
+        );
+        const persisted = {
+          ...baseMessage,
+          id: saved?.id,
+          created_at: saved?.created_at || createdAt,
+          attachments: persistedAttachments,
+          pending: false,
+        };
+        dispatch({ type: "INSERT_MESSAGE", payload: persisted });
+        const attachmentsTooLargeForBroadcast = persistedAttachments.some(
+          (attachment) =>
+            typeof attachment.url === "string" && attachment.url.length > 500000
+        );
+        sendRoomEvent(channelId, userId, "message:update", {
+          messageId: saved?.id,
+          clientId: client_id,
+          ...(attachmentsTooLargeForBroadcast ? {} : { message: persisted }),
+        });
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.error("Failed to send message", error);
+        dispatch({
+          type: "MARK_MESSAGE_FAILED",
+          payload: { channelId, clientId: client_id },
+        });
+        sendRoomEvent(channelId, userId, "message:update", {
+          clientId: client_id,
+          failed: true,
         });
       }
-      const full = await fetchMessageById(messageId);
-      if (full) {
-        dispatch({ type: "INSERT_MESSAGE", payload: full });
-      }
-      sendRoomEvent(channelId, userId, "message:new", { messageId });
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error("Failed to send message", error);
-      dispatch({
-        type: "MARK_MESSAGE_FAILED",
-        payload: { channelId, clientId: client_id },
-      });
-    }
+    })();
   };
 
   const value = {

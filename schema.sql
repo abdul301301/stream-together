@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS messages (
   content TEXT NOT NULL DEFAULT '{}',
   client_id TEXT,
   reply_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
-  message_type TEXT NOT NULL DEFAULT 'text' CHECK (message_type IN ('track', 'text', 'image')),
+  message_type TEXT NOT NULL DEFAULT 'text' CHECK (message_type IN ('track', 'text', 'image', 'file')),
   is_deleted INTEGER NOT NULL DEFAULT 0
 );
 
